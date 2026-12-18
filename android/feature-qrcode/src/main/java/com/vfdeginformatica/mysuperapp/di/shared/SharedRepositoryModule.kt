@@ -13,6 +13,7 @@ import com.vfdeginformatica.mysuperapp.data.remote.repository.QrImageRepositoryI
 import com.vfdeginformatica.mysuperapp.data.remote.repository.SpotifyRepositoryImpl
 import com.vfdeginformatica.mysuperapp.data.remote.repository.UserRepositoryImpl
 import com.vfdeginformatica.mysuperapp.domain.repository.QrCodeAccessLogRepository
+import com.vfdeginformatica.mysuperapp.domain.repository.QrCodeDeletionRepository
 import com.vfdeginformatica.mysuperapp.domain.repository.QrCodeRepository
 import com.vfdeginformatica.mysuperapp.domain.repository.QrImageRepository
 import com.vfdeginformatica.mysuperapp.domain.repository.SpotifyRepository
@@ -43,6 +44,11 @@ object SharedRepositoryModule {
     @Provides
     @Singleton
     fun provideQrCodeRepository(qrCodeDao: QrCodeDao): QrCodeRepository =
+        QrCodeRepositoryImpl(qrCodeDao)
+
+    @Provides
+    @Singleton
+    fun provideQrCodeDeletionRepository(qrCodeDao: QrCodeDao): QrCodeDeletionRepository =
         QrCodeRepositoryImpl(qrCodeDao)
 
     @Provides

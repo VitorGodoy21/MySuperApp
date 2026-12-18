@@ -13,6 +13,7 @@ sealed interface QrCodeEvent {
     data class OnImagePicked(val uri: Uri) : QrCodeEvent
     data class OnSpotifyTargetChanged(val target: SpotifyTarget?) : QrCodeEvent
     data object OnSaveQrCode : QrCodeEvent
+    data object OnDeleteQrCode : QrCodeEvent
 }
 
 

@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Forum
@@ -139,11 +140,29 @@ fun QrCodeScreen(
     val qrCode = uiState.qrCode
     val qrCodeBitmap = qrCode?.qrcodeBitmap
     var showEditDialog by remember { mutableStateOf(false) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
     var showSpotifyPicker by remember { mutableStateOf(false) }
     var typeDropdownExpanded by remember { mutableStateOf(false) }
     var showDownloadDialog by remember { mutableStateOf(false) }
     var showUrlOptionsSheet by remember { mutableStateOf(false) }
     val urlSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    if (showDeleteDialog && qrCode != null) {
+        AlertDialog(
+            onDismissRequest = { showDeleteDialog = false },
+            title = { Text("Excluir QR Code?") },
+            text = { Text("Esta ação é permanente e também exclui comentários e histórico de acessos.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDeleteDialog = false
+                    onEvent(QrCodeEvent.OnDeleteQrCode)
+                }) { Text("Excluir", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteDialog = false }) { Text("Cancelar") }
+            }
+        )
+    }
 
     // ── URL Options BottomSheet ──────────────────────────────────────────
     if (showUrlOptionsSheet && qrCode != null && qrCode.staticUrl.isNotEmpty()) {
@@ -501,7 +520,7 @@ fun QrCodeScreen(
         )
     }
 
-    if (uiState.isLoading) {
+    if (uiState.isLoading || uiState.isDeleting) {
         Box(
             modifier = modifier.fillMaxSize(),
             contentAlignment = Alignment.Center
@@ -688,6 +707,17 @@ fun QrCodeScreen(
                     )
                     Spacer(modifier = Modifier.size(8.dp))
                     Text("Testar no Navegador")
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedButton(
+                    onClick = { showDeleteDialog = true },
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Icon(Icons.Default.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                    Spacer(modifier = Modifier.size(8.dp))
+                    Text("Excluir QR Code", color = MaterialTheme.colorScheme.error)
                 }
             }
 

@@ -5,6 +5,7 @@ import com.vfdeginformatica.mysuperapp.domain.model.QrCode
 
 data class QrCodeUiState(
     val isLoading: Boolean = false,
+    val isDeleting: Boolean = false,
     val qrCode: QrCode? = null,
     val errorMessage: String = "",
     /** New gallery image chosen in the edit dialog, uploaded on save. */

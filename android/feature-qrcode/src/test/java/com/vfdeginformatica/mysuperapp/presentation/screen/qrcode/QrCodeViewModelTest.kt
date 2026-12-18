@@ -6,7 +6,9 @@ import com.vfdeginformatica.mysuperapp.domain.model.QrCode
 import com.vfdeginformatica.mysuperapp.domain.model.QrCodeType
 import com.vfdeginformatica.mysuperapp.domain.model.SpotifyTarget
 import com.vfdeginformatica.mysuperapp.domain.model.withSpotifyTarget
+import com.vfdeginformatica.mysuperapp.domain.model.toDto
 import com.vfdeginformatica.mysuperapp.domain.use_case.qrcode.DeleteQrImageUseCase
+import com.vfdeginformatica.mysuperapp.domain.use_case.qrcode.DeleteQrCodeUseCase
 import com.vfdeginformatica.mysuperapp.domain.use_case.qrcode.UpdateQrCodeUseCase
 import com.vfdeginformatica.mysuperapp.domain.use_case.qrcode.UploadQrImageUseCase
 import com.vfdeginformatica.mysuperapp.presentation.screen.qrcode.contract.QrCodeEffect
@@ -63,6 +65,7 @@ class QrCodeViewModelTest {
             updateQrCodeUseCase = UpdateQrCodeUseCase(qrRepository),
             uploadQrImageUseCase = UploadQrImageUseCase(imageRepository),
             deleteQrImageUseCase = DeleteQrImageUseCase(imageRepository),
+            deleteQrCodeUseCase = DeleteQrCodeUseCase(qrRepository, DeleteQrImageUseCase(imageRepository)),
             imageCompressor = compressor,
             qrCodeGenerator = NoopQrCodeGenerator,
             bitmapDispatcher = testDispatcher
@@ -229,5 +232,41 @@ class QrCodeViewModelTest {
         assertEquals(QrCodeType.TEXT, qr.type)
         assertNull(qr.spotifyTarget)
         assertEquals("", qr.spotifyDeviceName)
+    }
+
+    @Test
+    fun `delete prevents duplicates and reports image cleanup warning`() = runTest(testDispatcher) {
+        load(imageQr)
+        qrRepository.fetchedQrCode = imageQr.toDto()
+        imageRepository.deleteSucceeds = false
+        val effects = mutableListOf<QrCodeEffect>()
+        val job = launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.effect.toList(effects) }
+
+        viewModel.onEvent(QrCodeEvent.OnDeleteQrCode)
+        viewModel.onEvent(QrCodeEvent.OnDeleteQrCode)
+        assertTrue(viewModel.uiState.value.isDeleting)
+        advanceUntilIdle()
+
+        assertEquals(listOf("comments", "access_logs", "parent"), qrRepository.deletionSteps)
+        assertEquals(listOf(QrCodeEffect.Deleted(imageCleanupFailed = true)), effects)
+        job.cancel()
+    }
+
+    @Test
+    fun `delete failure restores controls and reports error`() = runTest(testDispatcher) {
+        load(imageQr)
+        qrRepository.fetchedQrCode = imageQr.toDto()
+        qrRepository.failedDeletionStep = "access_logs"
+        val effects = mutableListOf<QrCodeEffect>()
+        val job = launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.effect.toList(effects) }
+
+        viewModel.onEvent(QrCodeEvent.OnDeleteQrCode)
+        advanceUntilIdle()
+
+        assertTrue(!viewModel.uiState.value.isDeleting)
+        assertTrue(viewModel.uiState.value.errorMessage.isNotBlank())
+        assertTrue(effects.single() is QrCodeEffect.ShowToast)
+        assertEquals(listOf("comments", "access_logs"), qrRepository.deletionSteps)
+        job.cancel()
     }
 }

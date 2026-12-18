@@ -8,6 +8,7 @@ import com.vfdeginformatica.mysuperapp.domain.model.QrCode
 import com.vfdeginformatica.mysuperapp.domain.model.QrCodeType
 import com.vfdeginformatica.mysuperapp.domain.model.withSpotifyTarget
 import com.vfdeginformatica.mysuperapp.domain.use_case.qrcode.DeleteQrImageUseCase
+import com.vfdeginformatica.mysuperapp.domain.use_case.qrcode.DeleteQrCodeUseCase
 import com.vfdeginformatica.mysuperapp.domain.use_case.qrcode.UpdateQrCodeUseCase
 import com.vfdeginformatica.mysuperapp.domain.use_case.qrcode.UploadQrImageUseCase
 import com.vfdeginformatica.mysuperapp.domain.util.QrCodeGenerator
@@ -34,6 +35,7 @@ class QrCodeViewModel(
     private val updateQrCodeUseCase: UpdateQrCodeUseCase,
     private val uploadQrImageUseCase: UploadQrImageUseCase,
     private val deleteQrImageUseCase: DeleteQrImageUseCase,
+    private val deleteQrCodeUseCase: DeleteQrCodeUseCase,
     private val imageCompressor: ImageCompressor,
     private val qrCodeGenerator: QrCodeGenerator,
     private val bitmapDispatcher: CoroutineDispatcher
@@ -44,12 +46,14 @@ class QrCodeViewModel(
         updateQrCodeUseCase: UpdateQrCodeUseCase,
         uploadQrImageUseCase: UploadQrImageUseCase,
         deleteQrImageUseCase: DeleteQrImageUseCase,
+        deleteQrCodeUseCase: DeleteQrCodeUseCase,
         imageCompressor: ImageCompressor,
         qrCodeGenerator: QrCodeGenerator
     ) : this(
         updateQrCodeUseCase,
         uploadQrImageUseCase,
         deleteQrImageUseCase,
+        deleteQrCodeUseCase,
         imageCompressor,
         qrCodeGenerator,
         Dispatchers.Default
@@ -103,6 +107,25 @@ class QrCodeViewModel(
             }
 
             is QrCodeEvent.OnSaveQrCode -> saveQrCode()
+            is QrCodeEvent.OnDeleteQrCode -> deleteQrCode()
+        }
+    }
+
+    private fun deleteQrCode() {
+        val state = _uiState.value
+        val id = state.qrCode?.id ?: return
+        if (state.isLoading || state.isDeleting) return
+        _uiState.value = state.copy(isDeleting = true, errorMessage = "")
+        viewModelScope.launch {
+            val result = deleteQrCodeUseCase(id).filter { it !is Resource.Loading }.first()
+            when (result) {
+                is Resource.Success -> _effect.emit(QrCodeEffect.Deleted(result.data!!.imageCleanupFailed))
+                else -> {
+                    val message = result.message ?: "Não foi possível excluir o QR Code."
+                    _uiState.value = _uiState.value.copy(isDeleting = false, errorMessage = message)
+                    _effect.emit(QrCodeEffect.ShowToast(message))
+                }
+            }
         }
     }
 
@@ -146,6 +169,7 @@ class QrCodeViewModel(
 
     private fun saveQrCode() {
         val state = _uiState.value
+        if (state.isLoading || state.isDeleting) return
         val qrCode = state.qrCode ?: return
 
         if (qrCode.type == QrCodeType.IMAGE && qrCode.imageUrl.isBlank() && state.pendingImageUri == null) {

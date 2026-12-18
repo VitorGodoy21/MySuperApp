@@ -7,6 +7,7 @@ import com.vfdeginformatica.mysuperapp.domain.model.QrCode
 import com.vfdeginformatica.mysuperapp.domain.model.UploadedImage
 import com.vfdeginformatica.mysuperapp.domain.model.toDto
 import com.vfdeginformatica.mysuperapp.domain.repository.QrCodeRepository
+import com.vfdeginformatica.mysuperapp.domain.repository.QrCodeDeletionRepository
 import com.vfdeginformatica.mysuperapp.domain.repository.QrImageRepository
 import com.vfdeginformatica.mysuperapp.domain.util.QrCodeGenerator
 
@@ -19,12 +20,25 @@ class FakeQrCodeRepository(
     var createdId: String = "new-id",
     var createSucceeds: Boolean = true,
     var updateSucceeds: Boolean = true
-) : QrCodeRepository {
+) : QrCodeRepository, QrCodeDeletionRepository {
     val updates = mutableListOf<Pair<String, QrCode>>()
     val created = mutableListOf<QrCode>()
+    var fetchedQrCode: QrCodeDto? = null
+    var failedDeletionStep: String? = null
+    val deletionSteps = mutableListOf<String>()
 
     override suspend fun getQrCodes(): List<QrCodeDto>? = emptyList()
-    override suspend fun getQrCode(id: String): QrCodeDto? = null
+    override suspend fun getQrCode(id: String): QrCodeDto? = fetchedQrCode
+    override suspend fun getQrCodeForDeletion(id: String): QrCodeDto? = fetchedQrCode
+
+    override suspend fun deleteComments(qrCodeId: String): Boolean = deleteStep("comments")
+    override suspend fun deleteAccessLogs(qrCodeId: String): Boolean = deleteStep("access_logs")
+    override suspend fun deleteQrCode(id: String): Boolean = deleteStep("parent")
+
+    private fun deleteStep(step: String): Boolean {
+        deletionSteps += step
+        return failedDeletionStep != step
+    }
 
     override suspend fun createQrCode(qrCode: QrCode): QrCodeDto? {
         created += qrCode
@@ -44,7 +58,8 @@ class FakeQrCodeRepository(
 
 /** In-memory [QrImageRepository] recording uploads/deletes. */
 class FakeQrImageRepository(
-    var uploadSucceeds: Boolean = true
+    var uploadSucceeds: Boolean = true,
+    var deleteSucceeds: Boolean = true
 ) : QrImageRepository {
     val uploads = mutableListOf<Pair<String, ByteArray>>()
     val deleted = mutableListOf<String>()
@@ -57,6 +72,6 @@ class FakeQrImageRepository(
 
     override suspend fun delete(path: String): Boolean {
         deleted += path
-        return true
+        return deleteSucceeds
     }
 }
