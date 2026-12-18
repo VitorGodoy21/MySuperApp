@@ -26,17 +26,48 @@ import com.vfdeginformatica.mysuperapp.data.remote.datasource.WorkoutDao
 import com.vfdeginformatica.mysuperapp.data.remote.datasource.WorkoutDaoImpl
 import com.vfdeginformatica.mysuperapp.data.remote.datasource.WorkoutSessionDao
 import com.vfdeginformatica.mysuperapp.data.remote.datasource.WorkoutSessionDaoImpl
+import com.vfdeginformatica.mysuperapp.data.local.vault.FirebaseVaultAccount
+import com.vfdeginformatica.mysuperapp.data.local.vault.KeystoreVaultKeyWrapper
+import com.vfdeginformatica.mysuperapp.data.local.vault.TinkVaultCipherFactory
+import com.vfdeginformatica.mysuperapp.data.local.vault.VaultAccount
+import com.vfdeginformatica.mysuperapp.data.local.vault.VaultFileStore
+import com.vfdeginformatica.mysuperapp.data.local.vault.VaultKeyWrapper
+import com.vfdeginformatica.mysuperapp.data.local.vault.VaultSession
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import java.io.File
 import javax.inject.Singleton
 
 @Module
 @InstallIn(SingletonComponent::class)
 object DaoModule {
 
+    @Provides
+    @Singleton
+    fun provideVaultFileStore(
+        @ApplicationContext context: Context
+    ): VaultFileStore = VaultFileStore(
+        // noBackupFilesDir fica fora do backup automático e da transferência entre aparelhos.
+        root = File(context.noBackupFilesDir, "vault"),
+        tempRoot = File(context.cacheDir, "vault_tmp"),
+    )
+
+    @Provides
+    @Singleton
+    fun provideVaultKeyWrapper(
+        @ApplicationContext context: Context
+    ): VaultKeyWrapper = KeystoreVaultKeyWrapper(context)
+
+    @Provides
+    @Singleton
+    fun provideVaultSession(): VaultSession = VaultSession(TinkVaultCipherFactory)
+
+    @Provides
+    @Singleton
+    fun provideVaultAccount(): VaultAccount = FirebaseVaultAccount(FirebaseAuth.getInstance())
     @Provides
     @Singleton
     fun provideRecipeDao(): RecipeDao =

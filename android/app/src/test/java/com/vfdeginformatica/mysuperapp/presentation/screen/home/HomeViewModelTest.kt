@@ -116,7 +116,7 @@ class HomeViewModelTest {
     @Test
     fun allDisabledExposesEmptyState() = runTest(testDispatcher) {
         `when`(observeFeatureFlagsUseCase())
-            .thenReturn(flowOf(FeatureFlags(finance = false, smartTags = false, workout = false, recipes = false)))
+            .thenReturn(flowOf(FeatureFlags(finance = false, smartTags = false, workout = false, recipes = false, vault = false)))
         val viewModel = createViewModel()
         advanceUntilIdle()
 

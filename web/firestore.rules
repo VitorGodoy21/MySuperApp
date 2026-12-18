@@ -29,14 +29,15 @@ service cloud.firestore {
     function validFeatureFlags(data) {
       return !('featureFlags' in data)
         || (data.featureFlags is map
-          && data.featureFlags.keys().hasOnly(['finance', 'smartTags', 'qrCode', 'nfc', 'workout', 'diet', 'recipes'])
+          && data.featureFlags.keys().hasOnly(['finance', 'smartTags', 'qrCode', 'nfc', 'workout', 'diet', 'recipes', 'vault'])
           && (!('finance' in data.featureFlags) || data.featureFlags.finance is bool)
           && (!('smartTags' in data.featureFlags) || data.featureFlags.smartTags is bool)
           && (!('qrCode' in data.featureFlags) || data.featureFlags.qrCode is bool)
           && (!('nfc' in data.featureFlags) || data.featureFlags.nfc is bool)
           && (!('workout' in data.featureFlags) || data.featureFlags.workout is bool)
           && (!('diet' in data.featureFlags) || data.featureFlags.diet is bool)
-          && (!('recipes' in data.featureFlags) || data.featureFlags.recipes is bool));
+          && (!('recipes' in data.featureFlags) || data.featureFlags.recipes is bool)
+          && (!('vault' in data.featureFlags) || data.featureFlags.vault is bool));
     }
 
     // Smart Tag SPOTIFY (qrcodes.type == 'SPOTIFY'): alvo (playlist/música) e dispositivo

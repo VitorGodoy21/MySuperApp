@@ -25,6 +25,13 @@ object HomeColors {
     }
 
     @Composable
+    fun vault(): HomeTopicColors = if (isSystemInDarkTheme()) {
+        HomeTopicColors(Color(0xFFB39DDB), Color(0xFF24124A), Color(0xFF33284D), Color(0xFFEBE3FA))
+    } else {
+        HomeTopicColors(Color(0xFF5E35B1), Color.White, Color(0xFFEDE7F6), Color(0xFF28124F))
+    }
+
+    @Composable
     fun finance(): HomeTopicColors = if (isSystemInDarkTheme()) {
         HomeTopicColors(
             accent = Color(0xFF4DB6AC),

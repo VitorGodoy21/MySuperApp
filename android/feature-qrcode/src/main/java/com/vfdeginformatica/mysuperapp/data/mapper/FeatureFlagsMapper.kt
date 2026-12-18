@@ -12,6 +12,7 @@ fun Map<*, *>?.toFeatureFlags(): FeatureFlags = FeatureFlags(
     workout = flag("workout"),
     diet = flag("diet"),
     recipes = flag("recipes"),
+    vault = flag("vault"),
 )
 
 fun FeatureFlags.toFirestoreMap(): Map<String, Boolean> = mapOf(
@@ -22,4 +23,5 @@ fun FeatureFlags.toFirestoreMap(): Map<String, Boolean> = mapOf(
     "workout" to workout,
     "diet" to diet,
     "recipes" to recipes,
+    "vault" to vault,
 )

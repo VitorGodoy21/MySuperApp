@@ -89,6 +89,7 @@ dependencies {
     implementation(project(":feature-financial"))
     implementation(project(":feature-workout"))
     implementation(project(":feature-recipes"))
+    implementation(project(":feature-vault"))
     implementation(libs.firebase.storage)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)

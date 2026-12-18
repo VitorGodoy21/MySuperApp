@@ -49,6 +49,9 @@ import com.vfdeginformatica.mysuperapp.presentation.screen.home.HomeRoute
 import com.vfdeginformatica.mysuperapp.presentation.screen.recipe_list.RecipeListRoute
 import com.vfdeginformatica.mysuperapp.presentation.screen.recipe_view.RecipeViewRoute
 import com.vfdeginformatica.mysuperapp.presentation.screen.recipe_detail.RecipeDetailRoute
+import com.vfdeginformatica.mysuperapp.presentation.screen.vault_file_view.VaultFileViewRoute
+import com.vfdeginformatica.mysuperapp.presentation.screen.vault_list.VaultListRoute
+import com.vfdeginformatica.mysuperapp.presentation.screen.vault_note_detail.VaultNoteDetailRoute
 import com.vfdeginformatica.mysuperapp.presentation.screen.login.LoginRoute
 import com.vfdeginformatica.mysuperapp.presentation.screen.mural_comments.muralCommentsRoute
 import com.vfdeginformatica.mysuperapp.presentation.screen.new_card.NewCardRoute
@@ -185,6 +188,30 @@ fun MySuperApp(
                             } else navController.navigateUp()
                         },
                     )
+                }
+
+                composable(route = Screen.VaultListScreen.route) {
+                    VaultListRoute(
+                        onNavigateUp = { navController.navigateUp() },
+                        onOpenFile = { navController.navigate(Screen.VaultFileViewScreen.createRoute(it)) },
+                        onOpenNote = { navController.navigate(Screen.VaultNoteDetailScreen.createRoute(it)) },
+                    )
+                }
+                composable(
+                    route = Screen.VaultFileViewScreen.route,
+                    arguments = listOf(navArgument(Screen.VaultFileViewScreen.ENTRY_ID) { type = NavType.StringType }),
+                ) {
+                    VaultFileViewRoute(onNavigateUp = { navController.navigateUp() })
+                }
+                composable(
+                    route = Screen.VaultNoteDetailScreen.route,
+                    arguments = listOf(navArgument(Screen.VaultNoteDetailScreen.ENTRY_ID) {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    }),
+                ) {
+                    VaultNoteDetailRoute(onNavigateUp = { navController.navigateUp() })
                 }
 
                 composable(route = Screen.FinancialScreen.route) {

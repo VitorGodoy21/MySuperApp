@@ -99,6 +99,9 @@ fun AppDrawerMenuRoute(
         onRecipes = {
             viewModel.navigateWithBiometric(Screen.RecipeListScreen.route, passwordRequired = false, activity = activity)
         },
+        onVault = {
+            viewModel.navigateWithBiometric(Screen.VaultListScreen.route, passwordRequired = false, activity = activity)
+        },
         onResume = { viewModel.onEvent(AppDrawerMenuEvent.OnResume) }
     ) {
         content {

@@ -12,6 +12,7 @@ enum class GatedFeature(val label: String) {
     WORKOUT("Academia"),
     DIET("Dieta"),
     RECIPES("Receitas culinárias"),
+    VAULT("Cofre"),
 }
 
 object FeatureGate {
@@ -28,6 +29,8 @@ object FeatureGate {
 
     private val dietRoutes = listOf(Screen.DietViewScreen, Screen.DietDetailScreen).map { it.route }
     private val recipeRoutes = listOf(Screen.RecipeListScreen, Screen.RecipeViewScreen, Screen.RecipeDetailScreen).map { it.route }
+
+    private val vaultRoutes = listOf(Screen.VaultListScreen, Screen.VaultFileViewScreen, Screen.VaultNoteDetailScreen).map { it.route }
 
     private val workoutRoutes = listOf(
         Screen.WorkoutHubScreen, Screen.WorkoutHistoryScreen, Screen.WorkoutViewScreen,
@@ -52,6 +55,7 @@ object FeatureGate {
             base == SharedNfcRoutes.NFC_SCREEN -> GatedFeature.NFC
             dietRoutes.has() -> GatedFeature.DIET
             recipeRoutes.has() -> GatedFeature.RECIPES
+            vaultRoutes.has() -> GatedFeature.VAULT
             workoutRoutes.has() -> GatedFeature.WORKOUT
             else -> null
         }
@@ -64,6 +68,7 @@ object FeatureGate {
         GatedFeature.WORKOUT -> flags.workout
         GatedFeature.DIET -> flags.isDietEnabled
         GatedFeature.RECIPES -> flags.recipes
+        GatedFeature.VAULT -> flags.vault
     }
 
     /** Tópico desabilitado que bloqueia a [route], ou `null` quando a navegação é permitida. */

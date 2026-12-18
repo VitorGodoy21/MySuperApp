@@ -80,6 +80,8 @@ class HomeViewModel @Inject constructor(
             HomeEvent.OnOpenDiet -> navigate(Screen.DietViewScreen.route)
             HomeEvent.OnOpenRecipes -> navigate(Screen.RecipeListScreen.route)
             HomeEvent.OnAddRecipe -> navigate(Screen.RecipeDetailScreen.createRoute())
+            // O cofre pede a autenticação na própria tela, pois ela precisa liberar a chave de criptografia.
+            HomeEvent.OnOpenVault -> navigate(Screen.VaultListScreen.route)
 
             HomeEvent.OnRefresh -> loadAll()
         }

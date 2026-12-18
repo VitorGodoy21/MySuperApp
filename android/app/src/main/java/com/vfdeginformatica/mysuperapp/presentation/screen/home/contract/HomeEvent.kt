@@ -17,6 +17,7 @@ sealed interface HomeEvent {
     data object OnOpenDiet : HomeEvent
     data object OnOpenRecipes : HomeEvent
     data object OnAddRecipe : HomeEvent
+    data object OnOpenVault : HomeEvent
 
     data object OnRefresh : HomeEvent
 }

@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MonitorWeight
 import androidx.compose.material.icons.filled.Nfc
 import androidx.compose.material.icons.filled.Person
@@ -69,6 +70,7 @@ fun AppDrawerMenuScreen(
     onNfc: () -> Unit,
     onSettings: () -> Unit,
     onRecipes: () -> Unit,
+    onVault: () -> Unit,
     onResume: () -> Unit = {},
     content: @Composable () -> Unit
 ) {
@@ -140,6 +142,13 @@ fun AppDrawerMenuScreen(
                     selected = false,
                     onClick = onRecipes,
                     icon = { Icon(Icons.Default.Restaurant, contentDescription = null) },
+                )
+
+                if (state.flags.vault) NavigationDrawerItem(
+                    label = { Text("Cofre") },
+                    selected = false,
+                    onClick = onVault,
+                    icon = { Icon(Icons.Default.Lock, contentDescription = null) },
                 )
 
                 var isFinancialExpanded by rememberSaveable { mutableStateOf(false) }

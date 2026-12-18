@@ -45,6 +45,17 @@ import com.vfdeginformatica.mysuperapp.domain.repository.BiometricRepository
 import com.vfdeginformatica.mysuperapp.domain.repository.CardRepository
 import com.vfdeginformatica.mysuperapp.domain.repository.CategoryTransactionRepository
 import com.vfdeginformatica.mysuperapp.domain.repository.TransactionRepository
+import com.vfdeginformatica.mysuperapp.data.local.repository.VaultRepositoryImpl
+import com.vfdeginformatica.mysuperapp.data.local.vault.BiometricVaultAuthenticator
+import com.vfdeginformatica.mysuperapp.data.local.vault.ContentVaultDocuments
+import com.vfdeginformatica.mysuperapp.data.local.vault.VaultAccount
+import com.vfdeginformatica.mysuperapp.data.local.vault.VaultAutoLocker
+import com.vfdeginformatica.mysuperapp.data.local.vault.VaultFileStore
+import com.vfdeginformatica.mysuperapp.data.local.vault.VaultKeyWrapper
+import com.vfdeginformatica.mysuperapp.data.local.vault.VaultSession
+import com.vfdeginformatica.mysuperapp.domain.repository.VaultAuthenticator
+import com.vfdeginformatica.mysuperapp.domain.repository.VaultDocuments
+import com.vfdeginformatica.mysuperapp.domain.repository.VaultRepository
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -56,6 +67,30 @@ import javax.inject.Singleton
 @InstallIn(SingletonComponent::class)
 object RepositoryModule {
 
+    @Provides
+    @Singleton
+    fun provideVaultRepository(
+        account: VaultAccount,
+        store: VaultFileStore,
+        keys: VaultKeyWrapper,
+        session: VaultSession,
+    ): VaultRepository = VaultRepositoryImpl(account, store, keys, session)
+
+    @Provides
+    @Singleton
+    fun provideVaultAutoLocker(
+        session: VaultSession,
+        account: VaultAccount,
+        store: VaultFileStore,
+    ): VaultAutoLocker = VaultAutoLocker(session, account, store)
+
+    @Provides
+    fun provideVaultAuthenticator(): VaultAuthenticator = BiometricVaultAuthenticator()
+
+    @Provides
+    fun provideVaultDocuments(
+        @ApplicationContext context: Context
+    ): VaultDocuments = ContentVaultDocuments(context)
     @Provides
     @Singleton
     fun provideRecipeRepository(

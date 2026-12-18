@@ -65,4 +65,18 @@ class FeatureGateTest {
         }
         assertTrue(disabled.allows(Screen.WorkoutHubScreen.route))
     }
+
+    @Test
+    fun vaultIsIndependentAndEveryVaultRouteIsGated() {
+        val disabled = FeatureFlags(vault = false)
+        listOf(
+            Screen.VaultListScreen.route, Screen.VaultFileViewScreen.route,
+            Screen.VaultFileViewScreen.createRoute("e1"), Screen.VaultNoteDetailScreen.route,
+            Screen.VaultNoteDetailScreen.createRoute(), Screen.VaultNoteDetailScreen.createRoute("e1"),
+        ).forEach { route ->
+            assertEquals(GatedFeature.VAULT, FeatureGate.blockedBy(disabled, route))
+            assertTrue(FeatureFlags(recipes = false, finance = false).allows(route))
+        }
+        assertTrue(disabled.allows(Screen.RecipeListScreen.route))
+    }
 }

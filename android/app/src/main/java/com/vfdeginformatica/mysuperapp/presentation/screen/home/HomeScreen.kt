@@ -24,6 +24,7 @@ import com.vfdeginformatica.mysuperapp.presentation.screen.home.components.Finan
 import com.vfdeginformatica.mysuperapp.presentation.screen.home.components.SmartTagsTopicCard
 import com.vfdeginformatica.mysuperapp.presentation.screen.home.components.WorkoutTopicCard
 import com.vfdeginformatica.mysuperapp.presentation.screen.home.components.RecipesTopicCard
+import com.vfdeginformatica.mysuperapp.presentation.screen.home.components.VaultTopicCard
 import com.vfdeginformatica.mysuperapp.presentation.screen.home.contract.HomeEvent
 import com.vfdeginformatica.mysuperapp.presentation.screen.home.contract.HomeUiState
 
@@ -83,6 +84,9 @@ fun HomeScreen(
                 onOpen = { onEvent(HomeEvent.OnOpenRecipes) },
                 onAdd = { onEvent(HomeEvent.OnAddRecipe) },
             )
+        }
+        if (flags.vault) item(key = "vault") {
+            VaultTopicCard(onOpen = { onEvent(HomeEvent.OnOpenVault) })
         }
     }
 }

@@ -67,6 +67,8 @@ test("recipes feature flag accepts only booleans and is private", async () => {
     await assertSucceeds(setDoc(alice, { featureFlags: { recipes: false } }));
     await assertSucceeds(setDoc(alice, { featureFlags: { recipes: true, diet: false } }));
     await assertFails(setDoc(alice, { featureFlags: { recipes: "yes" } }));
+    await assertSucceeds(setDoc(alice, { featureFlags: { vault: false } }));
+    await assertFails(setDoc(alice, { featureFlags: { vault: "no" } }));
     await assertFails(setDoc(alice, { featureFlags: { unexpected: true } }));
     await assertFails(getDoc(doc(database("bob"), "users/alice")));
 });

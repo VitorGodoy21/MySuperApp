@@ -59,6 +59,19 @@ sealed class Screen(val route: String) {
             if (id.isNullOrBlank()) "recipe_detail_screen" else "recipe_detail_screen?recipeId=$id"
     }
 
+    // Cofre (feature-vault): conteúdo cifrado apenas neste aparelho
+    object VaultListScreen : Screen("vault_list_screen")
+    object VaultFileViewScreen : Screen("vault_file_view_screen/{entryId}") {
+        const val ENTRY_ID = "entryId"
+        fun createRoute(entryId: String): String = "vault_file_view_screen/$entryId"
+    }
+    object VaultNoteDetailScreen : Screen("vault_note_detail_screen?entryId={entryId}") {
+        const val ENTRY_ID = "entryId"
+        // Sem entryId a tela abre em modo "nova nota"
+        fun createRoute(entryId: String? = null): String =
+            if (entryId.isNullOrBlank()) "vault_note_detail_screen" else "vault_note_detail_screen?entryId=$entryId"
+    }
+
     // Academia (feature-workout)
     object WorkoutHubScreen : Screen("workout_hub_screen")
     object WorkoutHistoryScreen : Screen("workout_history_screen")
