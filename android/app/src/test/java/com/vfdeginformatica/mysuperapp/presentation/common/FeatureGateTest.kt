@@ -73,6 +73,9 @@ class FeatureGateTest {
             Screen.VaultListScreen.route, Screen.VaultFileViewScreen.route,
             Screen.VaultFileViewScreen.createRoute("e1"), Screen.VaultNoteDetailScreen.route,
             Screen.VaultNoteDetailScreen.createRoute(), Screen.VaultNoteDetailScreen.createRoute("e1"),
+            Screen.VaultPasswordListScreen.route, Screen.VaultPasswordDetailScreen.route,
+            Screen.VaultPasswordDetailScreen.createRoute(), Screen.VaultPasswordDetailScreen.createRoute("p1"),
+            Screen.VaultPasswordSyncScreen.route,
         ).forEach { route ->
             assertEquals(GatedFeature.VAULT, FeatureGate.blockedBy(disabled, route))
             assertTrue(FeatureFlags(recipes = false, finance = false).allows(route))

@@ -30,7 +30,10 @@ object FeatureGate {
     private val dietRoutes = listOf(Screen.DietViewScreen, Screen.DietDetailScreen).map { it.route }
     private val recipeRoutes = listOf(Screen.RecipeListScreen, Screen.RecipeViewScreen, Screen.RecipeDetailScreen).map { it.route }
 
-    private val vaultRoutes = listOf(Screen.VaultListScreen, Screen.VaultFileViewScreen, Screen.VaultNoteDetailScreen).map { it.route }
+    private val vaultRoutes = listOf(
+        Screen.VaultListScreen, Screen.VaultFileViewScreen, Screen.VaultNoteDetailScreen,
+        Screen.VaultPasswordListScreen, Screen.VaultPasswordDetailScreen, Screen.VaultPasswordSyncScreen,
+    ).map { it.route }
 
     private val workoutRoutes = listOf(
         Screen.WorkoutHubScreen, Screen.WorkoutHistoryScreen, Screen.WorkoutViewScreen,

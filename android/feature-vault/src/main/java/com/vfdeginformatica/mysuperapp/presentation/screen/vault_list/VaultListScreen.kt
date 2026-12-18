@@ -18,7 +18,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.StickyNote2
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
@@ -63,6 +65,7 @@ fun VaultListScreen(
     onUnlock: () -> Unit,
     onOpenSecuritySettings: () -> Unit,
     onOpenEntry: (VaultEntry) -> Unit,
+    onOpenPasswords: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (state.showWipeConfirmation) {
@@ -114,7 +117,7 @@ fun VaultListScreen(
                 actionLabel = "Apagar e criar novo",
                 onAction = { onEvent(VaultListEvent.WipeRequested) },
             )
-            VaultStatus.Unlocked -> VaultContent(state, onEvent, onOpenEntry)
+            VaultStatus.Unlocked -> VaultContent(state, onEvent, onOpenEntry, onOpenPasswords)
         }
     }
 }
@@ -206,6 +209,7 @@ private fun VaultContent(
     state: VaultListUiState,
     onEvent: (VaultListEvent) -> Unit,
     onOpenEntry: (VaultEntry) -> Unit,
+    onOpenPasswords: () -> Unit,
 ) {
     val entries = state.visibleEntries
     LazyColumn(
@@ -215,6 +219,30 @@ private fun VaultContent(
     ) {
         state.importProgress?.let { progress ->
             item(key = "import") { ImportCard(progress) { onEvent(VaultListEvent.ImportCancelled) } }
+        }
+        item(key = "passwords") {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenPasswords),
+            ) {
+                Row(
+                    modifier = Modifier.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Icon(Icons.Default.Key, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Column(Modifier.weight(1f)) {
+                        Text("Senhas", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Cadastro de senhas com backup cifrado opcional",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                }
+            }
         }
         item(key = "search") {
             OutlinedTextField(
@@ -337,5 +365,6 @@ private fun VaultListScreenPreview() {
         onUnlock = {},
         onOpenSecuritySettings = {},
         onOpenEntry = {},
+        onOpenPasswords = {},
     )
 }

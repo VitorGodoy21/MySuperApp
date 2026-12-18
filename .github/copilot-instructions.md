@@ -82,8 +82,12 @@
   wraps the master key (Tink streaming AEAD for content). The vault prompts by itself (no
   `ResolveProtectedNavigationUseCase`), auto-locks on background/account change and sets
   `FLAG_SECURE`. There is no recovery: uninstalling, clearing data, switching devices or removing the
-  lock screen loses the content. See `.github/instructions/feature-vault.instructions.md`. Publish
-  Firestore rules, then Hosting, before using the portal switch.
+  lock screen loses the content. The vault also holds a password manager (`vault_password_list_screen`,
+  `vault_password_detail_screen?entryId=`, `vault_password_sync_screen`): passwords live in one encrypted
+  file on the device and may have an optional end-to-end encrypted backup in
+  `users/{uid}/vault_sync/passwords`, protected by a recovery key that only the user keeps (files and
+  notes never sync). See `.github/instructions/feature-vault.instructions.md`. Publish Firestore rules,
+  then Hosting, before using the portal switch or the password backup.
 
 - The financial dashboard's new-transaction FAB expands into "Gasto" / "Receita" floating actions. Navigate with `Screen.NewTransactionScreen.createRoute(type.name)` (`new_transaction_screen/{transactionType}`); the required argument initializes `NewTransactionViewModel` via `SavedStateHandle`, and the form never allows changing that type. `AppScaffold.floatingActionButtonContent` supports this custom menu while retaining the default FAB on other screens.
 

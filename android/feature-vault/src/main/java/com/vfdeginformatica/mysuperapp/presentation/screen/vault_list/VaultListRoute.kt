@@ -29,12 +29,14 @@ import com.vfdeginformatica.mysuperapp.presentation.common.findFragmentActivity
 import com.vfdeginformatica.mysuperapp.presentation.components.toolbar.AppScaffold
 import com.vfdeginformatica.mysuperapp.presentation.screen.vault_list.contract.VaultListEffect
 import com.vfdeginformatica.mysuperapp.presentation.screen.vault_list.contract.VaultListEvent
+import kotlinx.coroutines.launch
 
 @Composable
 fun VaultListRoute(
     onNavigateUp: () -> Unit,
     onOpenFile: (String) -> Unit,
     onOpenNote: (String?) -> Unit,
+    onOpenPasswords: () -> Unit,
     viewModel: VaultListViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -48,7 +50,7 @@ fun VaultListRoute(
     LaunchedEffect(viewModel) {
         viewModel.effect.collect { effect ->
             when (effect) {
-                is VaultListEffect.ShowMessage -> snackBarHost.showSnackbar(effect.message)
+                is VaultListEffect.ShowMessage -> launch { snackBarHost.showSnackbar(effect.message) }
             }
         }
     }
@@ -98,6 +100,7 @@ fun VaultListRoute(
             onOpenEntry = { entry ->
                 if (entry.type == VaultEntryType.NOTE) onOpenNote(entry.id) else onOpenFile(entry.id)
             },
+            onOpenPasswords = onOpenPasswords,
             modifier = Modifier.padding(padding),
         )
     }

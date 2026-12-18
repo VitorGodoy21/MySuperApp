@@ -71,6 +71,14 @@ sealed class Screen(val route: String) {
         fun createRoute(entryId: String? = null): String =
             if (entryId.isNullOrBlank()) "vault_note_detail_screen" else "vault_note_detail_screen?entryId=$entryId"
     }
+    object VaultPasswordListScreen : Screen("vault_password_list_screen")
+    object VaultPasswordDetailScreen : Screen("vault_password_detail_screen?entryId={entryId}") {
+        const val ENTRY_ID = "entryId"
+        // Sem entryId a tela abre em modo "nova senha"
+        fun createRoute(entryId: String? = null): String =
+            if (entryId.isNullOrBlank()) "vault_password_detail_screen" else "vault_password_detail_screen?entryId=$entryId"
+    }
+    object VaultPasswordSyncScreen : Screen("vault_password_sync_screen")
 
     // Academia (feature-workout)
     object WorkoutHubScreen : Screen("workout_hub_screen")

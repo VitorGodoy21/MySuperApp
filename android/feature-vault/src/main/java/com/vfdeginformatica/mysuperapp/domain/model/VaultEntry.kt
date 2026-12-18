@@ -83,16 +83,17 @@ sealed interface VaultPreview {
     data class Unavailable(val reason: String?) : VaultPreview
 }
 
-private fun String.searchKey(): String =
+/** Chave de busca e ordenação: sem acentos e em minúsculas. */
+internal fun String.vaultSearchKey(): String =
     Normalizer.normalize(this, Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "").lowercase()
 
 fun List<VaultEntry>.filterVault(query: String, filter: VaultFilter): List<VaultEntry> {
-    val key = query.trim().searchKey()
+    val key = query.trim().vaultSearchKey()
     return filter { entry ->
         when (filter) {
             VaultFilter.ALL -> true
             VaultFilter.FILES -> entry.type == VaultEntryType.FILE
             VaultFilter.NOTES -> entry.type == VaultEntryType.NOTE
-        } && (key.isEmpty() || entry.name.searchKey().contains(key))
+        } && (key.isEmpty() || entry.name.vaultSearchKey().contains(key))
     }.sortedByDescending { it.updatedAt }
 }

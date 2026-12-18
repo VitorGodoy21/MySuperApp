@@ -81,7 +81,7 @@ class VaultNoteDetailViewModel @Inject constructor(
             VaultNoteDetailEvent.Save -> save()
             VaultNoteDetailEvent.Back ->
                 if (state.value.isDirty) state.update { it.copy(showDiscardConfirmation = true) }
-                else viewModelScope.launch { effects.send(VaultNoteDetailEffect.NavigateUp) }
+                else leave()
             VaultNoteDetailEvent.DiscardDismissed -> state.update { it.copy(showDiscardConfirmation = false) }
             VaultNoteDetailEvent.DiscardConfirmed -> leave()
             VaultNoteDetailEvent.DeleteRequested -> state.update { it.copy(showDeleteConfirmation = true) }

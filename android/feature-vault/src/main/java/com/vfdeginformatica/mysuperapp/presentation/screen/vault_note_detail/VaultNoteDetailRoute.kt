@@ -20,6 +20,7 @@ import com.vfdeginformatica.mysuperapp.presentation.common.findFragmentActivity
 import com.vfdeginformatica.mysuperapp.presentation.components.toolbar.AppScaffold
 import com.vfdeginformatica.mysuperapp.presentation.screen.vault_note_detail.contract.VaultNoteDetailEffect
 import com.vfdeginformatica.mysuperapp.presentation.screen.vault_note_detail.contract.VaultNoteDetailEvent
+import kotlinx.coroutines.launch
 
 @Composable
 fun VaultNoteDetailRoute(
@@ -37,7 +38,7 @@ fun VaultNoteDetailRoute(
         viewModel.effect.collect { effect ->
             when (effect) {
                 VaultNoteDetailEffect.NavigateUp -> onNavigateUp()
-                is VaultNoteDetailEffect.ShowMessage -> snackBarHost.showSnackbar(effect.message)
+                is VaultNoteDetailEffect.ShowMessage -> launch { snackBarHost.showSnackbar(effect.message) }
             }
         }
     }

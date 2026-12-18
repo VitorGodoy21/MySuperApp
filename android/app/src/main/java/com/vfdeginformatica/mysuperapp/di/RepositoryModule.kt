@@ -45,7 +45,9 @@ import com.vfdeginformatica.mysuperapp.domain.repository.BiometricRepository
 import com.vfdeginformatica.mysuperapp.domain.repository.CardRepository
 import com.vfdeginformatica.mysuperapp.domain.repository.CategoryTransactionRepository
 import com.vfdeginformatica.mysuperapp.domain.repository.TransactionRepository
+import com.vfdeginformatica.mysuperapp.data.local.repository.VaultPasswordRepositoryImpl
 import com.vfdeginformatica.mysuperapp.data.local.repository.VaultRepositoryImpl
+import com.vfdeginformatica.mysuperapp.data.local.vault.TinkVaultCipherFactory
 import com.vfdeginformatica.mysuperapp.data.local.vault.BiometricVaultAuthenticator
 import com.vfdeginformatica.mysuperapp.data.local.vault.ContentVaultDocuments
 import com.vfdeginformatica.mysuperapp.data.local.vault.VaultAccount
@@ -55,7 +57,9 @@ import com.vfdeginformatica.mysuperapp.data.local.vault.VaultKeyWrapper
 import com.vfdeginformatica.mysuperapp.data.local.vault.VaultSession
 import com.vfdeginformatica.mysuperapp.domain.repository.VaultAuthenticator
 import com.vfdeginformatica.mysuperapp.domain.repository.VaultDocuments
+import com.vfdeginformatica.mysuperapp.domain.repository.VaultPasswordRepository
 import com.vfdeginformatica.mysuperapp.domain.repository.VaultRepository
+import com.vfdeginformatica.mysuperapp.domain.repository.VaultSyncRemote
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -83,6 +87,15 @@ object RepositoryModule {
         account: VaultAccount,
         store: VaultFileStore,
     ): VaultAutoLocker = VaultAutoLocker(session, account, store)
+
+    @Provides
+    @Singleton
+    fun provideVaultPasswordRepository(
+        account: VaultAccount,
+        store: VaultFileStore,
+        session: VaultSession,
+        remote: VaultSyncRemote,
+    ): VaultPasswordRepository = VaultPasswordRepositoryImpl(account, store, session, TinkVaultCipherFactory, remote)
 
     @Provides
     fun provideVaultAuthenticator(): VaultAuthenticator = BiometricVaultAuthenticator()

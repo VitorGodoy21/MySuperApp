@@ -52,6 +52,9 @@ import com.vfdeginformatica.mysuperapp.presentation.screen.recipe_detail.RecipeD
 import com.vfdeginformatica.mysuperapp.presentation.screen.vault_file_view.VaultFileViewRoute
 import com.vfdeginformatica.mysuperapp.presentation.screen.vault_list.VaultListRoute
 import com.vfdeginformatica.mysuperapp.presentation.screen.vault_note_detail.VaultNoteDetailRoute
+import com.vfdeginformatica.mysuperapp.presentation.screen.vault_password_detail.VaultPasswordDetailRoute
+import com.vfdeginformatica.mysuperapp.presentation.screen.vault_password_list.VaultPasswordListRoute
+import com.vfdeginformatica.mysuperapp.presentation.screen.vault_password_sync.VaultPasswordSyncRoute
 import com.vfdeginformatica.mysuperapp.presentation.screen.login.LoginRoute
 import com.vfdeginformatica.mysuperapp.presentation.screen.mural_comments.muralCommentsRoute
 import com.vfdeginformatica.mysuperapp.presentation.screen.new_card.NewCardRoute
@@ -195,7 +198,28 @@ fun MySuperApp(
                         onNavigateUp = { navController.navigateUp() },
                         onOpenFile = { navController.navigate(Screen.VaultFileViewScreen.createRoute(it)) },
                         onOpenNote = { navController.navigate(Screen.VaultNoteDetailScreen.createRoute(it)) },
+                        onOpenPasswords = { navController.navigate(Screen.VaultPasswordListScreen.route) },
                     )
+                }
+                composable(route = Screen.VaultPasswordListScreen.route) {
+                    VaultPasswordListRoute(
+                        onNavigateUp = { navController.navigateUp() },
+                        onOpen = { navController.navigate(Screen.VaultPasswordDetailScreen.createRoute(it)) },
+                        onOpenSync = { navController.navigate(Screen.VaultPasswordSyncScreen.route) },
+                    )
+                }
+                composable(
+                    route = Screen.VaultPasswordDetailScreen.route,
+                    arguments = listOf(navArgument(Screen.VaultPasswordDetailScreen.ENTRY_ID) {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    }),
+                ) {
+                    VaultPasswordDetailRoute(onNavigateUp = { navController.navigateUp() })
+                }
+                composable(route = Screen.VaultPasswordSyncScreen.route) {
+                    VaultPasswordSyncRoute(onNavigateUp = { navController.navigateUp() })
                 }
                 composable(
                     route = Screen.VaultFileViewScreen.route,

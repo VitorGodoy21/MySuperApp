@@ -1,6 +1,8 @@
 package com.vfdeginformatica.mysuperapp.presentation.common
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.graphics.Bitmap
@@ -9,7 +11,11 @@ import android.graphics.Color
 import android.graphics.ImageDecoder
 import android.graphics.pdf.PdfRenderer
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.ParcelFileDescriptor
+import android.os.PersistableBundle
+import android.os.SystemClock
 import android.view.WindowManager
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -25,6 +31,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -35,6 +42,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import kotlinx.coroutines.CoroutineScope
@@ -72,9 +80,54 @@ private object VaultSecureWindowCounter {
     var count = 0
 }
 
+/**
+ * Cópia de dados sensíveis para a área de transferência. A limpeza após [CLEAR_DELAY_MILLIS] é
+ * melhor esforço: o Android só deixa o app ler ou limpar a área de transferência enquanto está em
+ * primeiro plano, então ela acontece no prazo ou na próxima vez que uma tela do cofre ganha foco.
+ */
+object VaultClipboard {
+    const val CLEAR_DELAY_MILLIS = 30_000L
+    private val handler = Handler(Looper.getMainLooper())
+    private var copied: String? = null
+    private var dueAt = 0L
+
+    fun copy(context: Context, text: String) {
+        val appContext = context.applicationContext
+        val clip = ClipData.newPlainText("Cofre", text)
+        // Oculta o conteúdo na prévia da área de transferência (Android 13+).
+        clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+        appContext.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(clip) ?: return
+        copied = text
+        dueAt = SystemClock.elapsedRealtime() + CLEAR_DELAY_MILLIS
+        handler.removeCallbacksAndMessages(null)
+        handler.postDelayed({ clearIfDue(appContext, focused = false) }, CLEAR_DELAY_MILLIS)
+    }
+
+    fun clearIfDue(context: Context, focused: Boolean) {
+        val value = copied ?: return
+        if (SystemClock.elapsedRealtime() < dueAt) return
+        val clipboard = context.applicationContext.getSystemService(ClipboardManager::class.java) ?: return
+        val current = runCatching { clipboard.primaryClip?.getItemAt(0)?.text?.toString() }.getOrNull()
+        when {
+            current == value -> {
+                runCatching {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) clipboard.clearPrimaryClip()
+                    else clipboard.setPrimaryClip(ClipData.newPlainText("", ""))
+                }
+                copied = null
+            }
+            // Sem foco a leitura vem vazia e não dá para saber se o valor ainda está lá.
+            current != null || focused -> copied = null
+        }
+    }
+}
+
 /** Impede capturas de tela e a miniatura nos apps recentes enquanto uma tela do cofre está visível. */
 @Composable
 fun VaultSecureWindow() {
+    val context = LocalContext.current
+    val focused = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(focused) { if (focused) VaultClipboard.clearIfDue(context, focused = true) }
     val activity = LocalContext.current.findActivity()
     DisposableEffect(activity) {
         val window = activity?.window

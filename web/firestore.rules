@@ -40,6 +40,16 @@ service cloud.firestore {
           && (!('vault' in data.featureFlags) || data.featureFlags.vault is bool));
     }
 
+    function validVaultSync(data) {
+      return data.keys().hasOnly(['schema', 'revision', 'ciphertext', 'updatedAt'])
+        && data.schema == 1
+        && data.revision is int
+        && data.ciphertext is bytes
+        && data.ciphertext.size() > 0
+        && data.ciphertext.size() <= 950000
+        && data.updatedAt == request.time;
+    }
+
     // Smart Tag SPOTIFY (qrcodes.type == 'SPOTIFY'): alvo (playlist/música) e dispositivo
     // Spotify Connect escolhidos no app. Todos opcionais; tokens nunca passam pelo cliente.
     function validSpotifyFields(data) {
@@ -99,6 +109,18 @@ service cloud.firestore {
       match /financial_reports/{month} {
         allow read: if isSelf(userId);
         allow write: if false;
+      }
+
+      // Backup das senhas do Cofre: um único documento por conta, cifrado no aparelho com uma
+      // chave que nunca chega ao servidor. As regras só controlam dono, formato e a ordem das revisões.
+      match /vault_sync/{docId} {
+        allow read, delete: if isSelf(userId) && docId == 'passwords';
+        allow create: if isSelf(userId) && docId == 'passwords'
+          && validVaultSync(request.resource.data)
+          && request.resource.data.revision == 1;
+        allow update: if isSelf(userId) && docId == 'passwords'
+          && validVaultSync(request.resource.data)
+          && request.resource.data.revision == resource.data.revision + 1;
       }
     }
 

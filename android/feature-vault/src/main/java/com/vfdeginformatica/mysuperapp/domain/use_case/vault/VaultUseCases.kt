@@ -145,7 +145,7 @@ class DeleteVaultEntryUseCase @Inject constructor(private val repository: VaultR
     operator fun invoke(userId: String, id: String) = vaultFlow { repository.delete(userId, id) }
 }
 
-private fun <T> vaultFlow(block: suspend () -> T): Flow<Resource<T>> = flow {
+internal fun <T> vaultFlow(block: suspend () -> T): Flow<Resource<T>> = flow {
     emit(Resource.Loading())
     try {
         emit(Resource.Success(block()))

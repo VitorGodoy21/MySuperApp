@@ -31,6 +31,8 @@ class VaultFileStore(private val root: File, private val tempRoot: File) {
 
     fun keyFile(userId: String) = File(dir(userId), "key.bin")
     fun indexFile(userId: String) = File(dir(userId), "index.enc")
+    fun passwordsFile(userId: String) = File(dir(userId), "passwords.enc")
+    fun syncFile(userId: String) = File(dir(userId), "sync.enc")
     private fun blobsDir(userId: String) = File(dir(userId), "blobs")
 
     fun blobFile(userId: String, blobId: String): File {

@@ -21,6 +21,7 @@ import com.vfdeginformatica.mysuperapp.presentation.common.VaultSecureWindow
 import com.vfdeginformatica.mysuperapp.presentation.components.toolbar.AppScaffold
 import com.vfdeginformatica.mysuperapp.presentation.screen.vault_file_view.contract.VaultFileViewEffect
 import com.vfdeginformatica.mysuperapp.presentation.screen.vault_file_view.contract.VaultFileViewEvent
+import kotlinx.coroutines.launch
 
 @Composable
 fun VaultFileViewRoute(
@@ -35,7 +36,7 @@ fun VaultFileViewRoute(
         viewModel.effect.collect { effect ->
             when (effect) {
                 VaultFileViewEffect.NavigateUp -> onNavigateUp()
-                is VaultFileViewEffect.ShowMessage -> snackBarHost.showSnackbar(effect.message)
+                is VaultFileViewEffect.ShowMessage -> launch { snackBarHost.showSnackbar(effect.message) }
             }
         }
     }

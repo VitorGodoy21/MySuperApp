@@ -77,11 +77,73 @@ applyTo: "android/feature-vault/**"
   `web/public/my-super-app/index.html`; permitted flag keys are in Firestore rules. `:app-qrcode`
   has no vault.
 
+## Passwords (Senhas)
+
+- Reached from the "Senhas" card at the top of the unlocked vault list. Routes:
+  `vault_password_list_screen`, `vault_password_detail_screen?entryId={entryId}` (missing id = new)
+  and `vault_password_sync_screen`, all in `FeatureGate` under `vault`. Same lock rules as the rest
+  of the vault (`availabilityFor`): list and sync screens leave on lock; the detail form keeps an
+  unsaved draft hidden behind "Desbloquear"; an account change discards everything.
+- `VaultPassword`: title and password required; username, url, notes, favorite optional.
+  `normalized()`/`validationError()` are shared by save and the form. The list shows a Favoritas
+  section first and then every password grouped by the first letter of the title (accent-insensitive,
+  non letters under `#`) with sticky headers and a side letter rail (`toVaultSections`); search
+  matches title, username or url.
+- Local storage: one file `passwords.enc` per account next to `index.enc`, encrypted with the vault
+  master key (associated data `vault:v1:{uid}:passwords:`), holding all records plus deletion
+  tombstones (`VaultPasswordSet`, fixed binary `VaultPasswordCodec`, kept sorted by id). It is
+  independent from the file/note index and blobs. A vault without the file simply has no passwords.
+- `VaultPasswordGenerator` uses `SecureRandom`, guarantees one character of each chosen set and
+  skips ambiguous characters. `VaultClipboard` marks copies as sensitive and clears them after 30 s
+  only on a best-effort basis: Android lets an app read/clear the clipboard only while focused, so
+  the clear runs at the deadline or the next time a vault screen gains focus. Do not promise more.
+
+### Cloud backup (optional, end-to-end encrypted)
+
+- The vault master key never leaves the device, so the backup uses a second key: a random 256-bit
+  **recovery key** shown once as 11 groups of 5 Crockford Base32 characters with a 2-byte typo check
+  (`VaultRecoveryKey`). It is stored on the device only inside the vault (`sync.enc`, encrypted by the
+  master key, together with the last seen revision and a dirty flag) and is never sent anywhere.
+- Server: a single document `users/{uid}/vault_sync/passwords` = `{schema: 1, revision, ciphertext,
+  updatedAt}`. `ciphertext` is the whole `VaultPasswordSet` encrypted with the recovery key through
+  the same streaming AEAD (associated data `vaultsync:v1:{uid}:passwords`). Titles, counts and
+  per-item timestamps are inside the ciphertext. Only passwords sync; files and notes stay local.
+- `VaultPasswordRepositoryImpl.sync`: read (server only) → decrypt → `mergeWith` (latest `updatedAt`
+  wins per item, a later tombstone deletes, tombstones live 90 days, result independent of the side)
+  → write local → transactional upload that requires `revision` = previous + 1, retried after a
+  conflict. A wrong key or tampered document fails AEAD (`VaultWrongRecoveryKeyException`) before
+  anything local changes. Changes made offline stay local and flagged pending. A backup deleted by
+  another device, or recreated with another key, disables sync locally (passwords kept) instead of
+  being recreated silently or failing forever. Snapshots above 900 000 bytes are refused with a
+  message, never truncated.
+- `sync.enc` also records id → `updatedAt` of every password at the last completed sync. A local
+  password still equal to that record but missing from the backup was deleted elsewhere and is
+  dropped before merging, so deletions reach a device even after the tombstone expired or another
+  device's clock jumped forward. Never rely on tombstones alone.
+- `save` rejects a form whose `updatedAt` differs from the stored one (a sync merged a newer version
+  while the form was open); the user reopens the item instead of overwriting the other device's edit.
+- The password list signals "must leave" through `VaultPasswordListUiState.isClosed`, not a one-shot
+  effect: it can sit under the detail form while the vault locks and reopens. Vault routes show
+  snackbars with `launch { }` so a message never delays a navigation effect, and Back goes through
+  the guarded `leave()`.
+- Flows: enable (generate key, user retypes the last group, first upload; refused when a backup
+  already exists), connect (existing backup + key, validated by decrypting before saving), reveal key
+  (re-authenticates through `VaultAuthenticator`), disable on this device, delete the cloud backup.
+  The password list syncs on resume when enabled. Wiping the local vault does not delete the backup.
+- Rules (`web/firestore.rules`, tests in `web/rules-tests/vaultSync.test.cjs`): owner only, only doc
+  `passwords`, only those four fields, `ciphertext` bytes ≤ 950 000, revision 1 on create and +1 on
+  update, `updatedAt == request.time`. Deploy rules before enabling the backup in the app.
+- `FirestoreVaultSyncRemote` is bound in `:app` `DaoModule`; `VaultPasswordRepository` in
+  `RepositoryModule`. Deletion runs in a transaction so it fails offline instead of being queued.
+
 ## Tests and validation
 
 - `.\gradlew.bat -p android :feature-vault:testDebugUnitTest` and `:feature-vault:lintDebug`.
   `VaultRepositoryTest` runs the real cipher and file store in a temp directory with a fake key
   wrapper/account; `VaultViewModelsTest` drives the three ViewModels over the same fixture.
+  `VaultPasswordTest` covers grouping, generator, recovery key, merge, the encrypted store and sync
+  between two fixtures sharing a `FakeVaultSyncRemote`; `VaultPasswordViewModelsTest` the three
+  password ViewModels. Firestore itself is only exercised through the rules emulator tests.
 - The Keystore key and BiometricPrompt are **not** covered by unit tests. After touching
   `KeystoreVaultKeyWrapper` or `BiometricVaultAuthenticator`, check on a device: create, unlock with
   biometrics and with PIN, auto-lock on background, import/export through the pickers, and a device
