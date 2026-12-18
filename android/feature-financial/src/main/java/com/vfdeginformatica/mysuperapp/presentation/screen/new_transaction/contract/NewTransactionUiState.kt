@@ -25,9 +25,29 @@ data class NewTransactionUiState(
     val cardId: String = "",
     val invoiceMonth: String = "",
     val installments: String = "1",
+    // true quando o usuário escolheu "Outro…" e digita o número de parcelas
+    val isCustomInstallments: Boolean = false,
     val availableCards: List<CardDto>? = null,
     val isSubmitEnabled: Boolean = false
 ) {
+    /** Parcelas válidas (1..120) ou null quando vazio/fora da faixa. */
+    val installmentsValue: Int?
+        get() = installments.toIntOrNull()?.takeIf { it in MIN_INSTALLMENTS..MAX_INSTALLMENTS }
+
+    /** Mensagem de erro do campo manual de parcelas; null quando vazio ou válido. */
+    val installmentsError: String?
+        get() = if (isCustomInstallments && installments.isNotBlank() && installmentsValue == null) {
+            "Informe de $MIN_INSTALLMENTS a $MAX_INSTALLMENTS parcelas"
+        } else {
+            null
+        }
+
+    companion object {
+        const val MIN_INSTALLMENTS = 1
+        const val MAX_INSTALLMENTS = 120
+        val INSTALLMENT_QUICK_OPTIONS: List<Int> = (1..12).toList() + listOf(18, 24, 36, 48)
+    }
+
     /** Todos os cartões são elegíveis como destino/origem, para receita e despesa. */
     val selectableCards: List<CardDto>
         get() = availableCards.orEmpty()

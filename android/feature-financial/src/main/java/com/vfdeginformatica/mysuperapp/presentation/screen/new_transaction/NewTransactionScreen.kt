@@ -24,12 +24,15 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
@@ -40,6 +43,9 @@ import com.vfdeginformatica.mysuperapp.presentation.common.FinancialDatePickerDi
 import com.vfdeginformatica.mysuperapp.presentation.screen.new_transaction.contract.NewTransactionEvent
 import com.vfdeginformatica.mysuperapp.presentation.screen.new_transaction.contract.NewTransactionUiState
 import com.vfdeginformatica.mysuperapp.presentation.screen.new_transaction.contract.TransactionType
+
+private const val RECURRING_OPTION = "Compra Recorrente"
+private const val CUSTOM_OPTION = "Outro…"
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -260,14 +266,20 @@ fun NewTransactionScreen(
 
                 // 4. Campo de Parcelas e Recorrência (Apenas para CRÉDITO)
                 if (uiState.paymentMethod == "CREDIT") {
-                    val installmentOptions = listOf("Compra Recorrente") + (1..12).map { it.toString() } + listOf("24")
+                    val installmentOptions = listOf(RECURRING_OPTION) +
+                        NewTransactionUiState.INSTALLMENT_QUICK_OPTIONS.map { it.toString() } +
+                        listOf(CUSTOM_OPTION)
 
                     ExposedDropdownMenuBox(
                         expanded = installmentsMenuExpanded,
                         onExpandedChange = { installmentsMenuExpanded = it },
                     ) {
                         OutlinedTextField(
-                            value = if (uiState.isRecurring) "Compra Recorrente" else uiState.installments,
+                            value = when {
+                                uiState.isRecurring -> RECURRING_OPTION
+                                uiState.isCustomInstallments -> CUSTOM_OPTION
+                                else -> uiState.installments
+                            },
                             onValueChange = {},
                             readOnly = true,
                             label = { Text("Número de Parcelas / Recorrência") },
@@ -284,18 +296,41 @@ fun NewTransactionScreen(
                                 DropdownMenuItem(
                                     text = { Text(option) },
                                     onClick = {
-                                        if (option == "Compra Recorrente") {
-                                            onEvent(NewTransactionEvent.RecurringChanged(true))
-                                            onEvent(NewTransactionEvent.InstallmentsChanged("1"))
-                                        } else {
-                                            onEvent(NewTransactionEvent.RecurringChanged(false))
-                                            onEvent(NewTransactionEvent.InstallmentsChanged(option))
+                                        when (option) {
+                                            RECURRING_OPTION -> {
+                                                onEvent(NewTransactionEvent.InstallmentOptionSelected(1))
+                                                onEvent(NewTransactionEvent.RecurringChanged(true))
+                                            }
+                                            CUSTOM_OPTION -> onEvent(NewTransactionEvent.CustomInstallmentsSelected)
+                                            else -> onEvent(NewTransactionEvent.InstallmentOptionSelected(option.toInt()))
                                         }
                                         installmentsMenuExpanded = false
                                     }
                                 )
                             }
                         }
+                    }
+
+                    if (uiState.isCustomInstallments && !uiState.isRecurring) {
+                        val focusRequester = remember { FocusRequester() }
+                        LaunchedEffect(Unit) { focusRequester.requestFocus() }
+                        OutlinedTextField(
+                            value = uiState.installments,
+                            onValueChange = { onEvent(NewTransactionEvent.InstallmentsChanged(it)) },
+                            label = { Text("Quantidade de parcelas") },
+                            singleLine = true,
+                            isError = uiState.installmentsError != null,
+                            supportingText = {
+                                Text(
+                                    uiState.installmentsError
+                                        ?: "De ${NewTransactionUiState.MIN_INSTALLMENTS} a ${NewTransactionUiState.MAX_INSTALLMENTS} parcelas"
+                                )
+                            },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(focusRequester)
+                        )
                     }
                 }
             }

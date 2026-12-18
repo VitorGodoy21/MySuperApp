@@ -22,6 +22,9 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -87,5 +90,78 @@ class NewTransactionViewModelTest {
             assertEquals(if (type == TransactionType.INCOME) "" else "DEBIT", saved.paymentMethod)
             assertEquals(listOf(if (type == TransactionType.INCOME) "income" else "expense"), saved.category)
         }
+    }
+
+    private fun creditExpense(repository: FakeTransactionRepository): NewTransactionViewModel {
+        val vm = build(TransactionType.EXPENSE, repository)
+        vm.onEvent(NewTransactionEvent.TitleChanged("TV"))
+        vm.onEvent(NewTransactionEvent.AmountChanged("120000"))
+        vm.onEvent(NewTransactionEvent.CardIdChanged("card"))
+        vm.onEvent(NewTransactionEvent.PaymentMethodChanged("CREDIT"))
+        return vm
+    }
+
+    @Test
+    fun `custom installments within range enable submit and reach the use case`() = runTest {
+        val repository = FakeTransactionRepository()
+        val vm = creditExpense(repository)
+        advanceUntilIdle()
+
+        vm.onEvent(NewTransactionEvent.CustomInstallmentsSelected)
+        val empty = vm.uiState.value
+        assertTrue(empty.isCustomInstallments)
+        assertEquals("", empty.installments)
+        assertFalse(empty.isSubmitEnabled)
+        assertNull(empty.installmentsError)
+
+        vm.onEvent(NewTransactionEvent.InstallmentsChanged("a0x15"))
+        assertEquals("15", vm.uiState.value.installments)
+        assertTrue(vm.uiState.value.isSubmitEnabled)
+
+        vm.onEvent(NewTransactionEvent.SaveClicked)
+        advanceUntilIdle()
+        assertEquals(15, repository.added.size)
+        assertEquals(15, repository.added.first().installments)
+    }
+
+    @Test
+    fun `custom installments out of range disable submit and expose an error`() = runTest {
+        val vm = creditExpense(FakeTransactionRepository())
+        advanceUntilIdle()
+        vm.onEvent(NewTransactionEvent.CustomInstallmentsSelected)
+
+        vm.onEvent(NewTransactionEvent.InstallmentsChanged("0"))
+        assertEquals("", vm.uiState.value.installments)
+        assertFalse(vm.uiState.value.isSubmitEnabled)
+
+        vm.onEvent(NewTransactionEvent.InstallmentsChanged("1210"))
+        assertEquals("121", vm.uiState.value.installments)
+        assertFalse(vm.uiState.value.isSubmitEnabled)
+        assertNotNull(vm.uiState.value.installmentsError)
+
+        vm.onEvent(NewTransactionEvent.InstallmentsChanged("120"))
+        assertTrue(vm.uiState.value.isSubmitEnabled)
+        assertNull(vm.uiState.value.installmentsError)
+    }
+
+    @Test
+    fun `quick option, card and payment method changes leave custom mode`() = runTest {
+        val vm = creditExpense(FakeTransactionRepository())
+        advanceUntilIdle()
+
+        vm.onEvent(NewTransactionEvent.CustomInstallmentsSelected)
+        vm.onEvent(NewTransactionEvent.InstallmentOptionSelected(36))
+        assertFalse(vm.uiState.value.isCustomInstallments)
+        assertEquals("36", vm.uiState.value.installments)
+
+        vm.onEvent(NewTransactionEvent.CustomInstallmentsSelected)
+        vm.onEvent(NewTransactionEvent.PaymentMethodChanged("CREDIT"))
+        assertFalse(vm.uiState.value.isCustomInstallments)
+        assertEquals("1", vm.uiState.value.installments)
+
+        vm.onEvent(NewTransactionEvent.CustomInstallmentsSelected)
+        vm.onEvent(NewTransactionEvent.CardIdChanged("card"))
+        assertFalse(vm.uiState.value.isCustomInstallments)
+        assertTrue(vm.uiState.value.isSubmitEnabled)
     }
 }

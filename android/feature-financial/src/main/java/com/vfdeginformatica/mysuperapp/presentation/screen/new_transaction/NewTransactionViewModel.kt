@@ -141,6 +141,7 @@ class NewTransactionViewModel @Inject constructor(
                         cardId = event.cardId,
                         paymentMethod = defaultMethod,
                         installments = if (defaultMethod == "CREDIT") "1" else "",
+                        customInstallments = false,
                         recurring = false
                     )
                 }
@@ -175,6 +176,7 @@ class NewTransactionViewModel @Inject constructor(
                 updateForm(
                     paymentMethod = event.method,
                     installments = if (event.method == "CREDIT") "1" else "",
+                    customInstallments = false,
                     // Recorrência não deve vazar entre CREDIT/DEBIT
                     recurring = false
                 )
@@ -183,7 +185,22 @@ class NewTransactionViewModel @Inject constructor(
             is NewTransactionEvent.RecurringChanged -> updateForm(recurring = event.isRecurring)
             NewTransactionEvent.SaveClicked -> submit()
             is NewTransactionEvent.TitleChanged -> updateForm(title = event.title)
-            is NewTransactionEvent.InstallmentsChanged -> updateForm(installments = event.installments)
+            is NewTransactionEvent.InstallmentOptionSelected -> updateForm(
+                installments = event.installments.toString(),
+                customInstallments = false,
+                recurring = false
+            )
+
+            NewTransactionEvent.CustomInstallmentsSelected -> updateForm(
+                installments = "",
+                customInstallments = true,
+                recurring = false
+            )
+
+            is NewTransactionEvent.InstallmentsChanged -> updateForm(
+                // Só dígitos, sem zeros à esquerda, até 3 dígitos (máximo 120 parcelas)
+                installments = event.installments.filter { it.isDigit() }.trimStart('0').take(3)
+            )
 
             NewTransactionEvent.ReloadCards -> loadCards()
         }
@@ -200,6 +217,7 @@ class NewTransactionViewModel @Inject constructor(
         recurring: Boolean? = null,
         title: String? = null,
         installments: String? = null,
+        customInstallments: Boolean? = null,
         availableCards: List<CardDto>? = null,
         availableCategories: List<CategoryTransactionDto>? = null,
         isLoadingCards: Boolean? = null,
@@ -218,6 +236,7 @@ class NewTransactionViewModel @Inject constructor(
                 isRecurring = recurring ?: old.isRecurring,
                 title = title ?: old.title,
                 installments = installments ?: old.installments,
+                isCustomInstallments = customInstallments ?: old.isCustomInstallments,
                 availableCards = availableCards ?: old.availableCards,
                 isLoadingCards = isLoadingCards ?: old.isLoadingCards,
                 availableCategories = availableCategories ?: old.availableCategories,
@@ -229,7 +248,7 @@ class NewTransactionViewModel @Inject constructor(
                 new.transactionType != TransactionType.EXPENSE || new.paymentMethod.isNotBlank()
             val isInstallmentsValid =
                 if (new.transactionType == TransactionType.EXPENSE && new.paymentMethod == "CREDIT") {
-                    new.installments.toIntOrNull() != null
+                    new.isRecurring || new.installmentsValue != null
                 } else {
                     true
                 }
@@ -266,7 +285,7 @@ class NewTransactionViewModel @Inject constructor(
                     state.transactionType == TransactionType.EXPENSE &&
                     state.paymentMethod == "CREDIT" &&
                     !state.isRecurring
-                ) state.installments.toIntOrNull() else null,
+                ) state.installmentsValue else null,
                 closingDay = selectedCard?.closingDay ?: 0
             ).collect { result ->
                 when (result) {
