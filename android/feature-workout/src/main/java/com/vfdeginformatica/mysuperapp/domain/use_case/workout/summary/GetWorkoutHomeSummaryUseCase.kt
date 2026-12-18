@@ -42,7 +42,7 @@ class GetWorkoutHomeSummaryUseCase @Inject constructor(
         val recent = sessions.filter { !it.date.isBefore(from) && !it.date.isAfter(today) }
         return WorkoutHomeSummary(
             todayWorkout = workouts
-                .filter { !it.isOther && it.dayOfWeek == weekDay }
+                .filter { !it.isOther && weekDay != null && it.occursOn(weekDay) }
                 .minByOrNull { it.name.lowercase() },
             sessionsLast7Days = recent.size,
             minutesLast7Days = recent.sumOf { it.durationMinutes ?: 0 },

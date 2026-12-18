@@ -47,9 +47,26 @@ class WorkoutMapperTest {
 
         val model = dto.toModel()
 
-        assertEquals(WeekDay.MONDAY, model.dayOfWeek)
+        assertEquals(listOf(WeekDay.MONDAY), model.daysOfWeek)
         assertEquals(listOf("e1", "e2", "e3"), model.items.map { it.exerciseId })
         assertEquals(listOf(0, 1, 2), model.items.map { it.order })
+    }
+
+    @Test
+    fun `daysOfWeek round trips sorted, mirrors the first day and wins over legacy dayOfWeek`() {
+        val dto = Workout(id = "w1", name = "A", daysOfWeek = listOf(WeekDay.FRIDAY, WeekDay.MONDAY)).toDto()
+        assertEquals(listOf("FRIDAY", "MONDAY"), dto.daysOfWeek)
+        assertEquals("FRIDAY", dto.dayOfWeek)
+
+        val model = WorkoutDto(
+            id = "w1", name = "A", dayOfWeek = "SUNDAY",
+            daysOfWeek = listOf("FRIDAY", "NOPE", "MONDAY", "FRIDAY"),
+        ).toModel()
+        assertEquals(listOf(WeekDay.MONDAY, WeekDay.FRIDAY), model.daysOfWeek)
+
+        val unscheduled = WorkoutDto(id = "w2", name = "B", dayOfWeek = "SUNDAY", daysOfWeek = emptyList()).toModel()
+        assertTrue(unscheduled.daysOfWeek.isEmpty())
+        assertEquals(null, unscheduled.toDto().dayOfWeek)
     }
 
     @Test
@@ -57,7 +74,7 @@ class WorkoutMapperTest {
         val original = Workout(
             id = "w1",
             name = "Treino A",
-            dayOfWeek = WeekDay.SATURDAY,
+            daysOfWeek = listOf(WeekDay.SATURDAY),
             notes = "leve",
             items = listOf(
                 WorkoutItem("e1", 0, sets = 3, reps = "10-12", loadKg = 20.5, restSeconds = 60, notes = "n"),

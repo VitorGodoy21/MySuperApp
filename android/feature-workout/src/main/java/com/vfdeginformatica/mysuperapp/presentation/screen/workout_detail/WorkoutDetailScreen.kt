@@ -145,18 +145,15 @@ fun WorkoutDetailScreen(
 
         item(key = "day") {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(text = "Dia da semana (opcional)", style = MaterialTheme.typography.labelLarge)
+                Text(text = "Dias da semana (opcional)", style = MaterialTheme.typography.labelLarge)
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     WeekDay.entries.forEach { day ->
-                        val selected = uiState.dayOfWeek == day
                         FilterChip(
-                            selected = selected,
-                            onClick = {
-                                onEvent(WorkoutDetailEvent.DayChanged(if (selected) null else day))
-                            },
+                            selected = day in uiState.daysOfWeek,
+                            onClick = { onEvent(WorkoutDetailEvent.DayToggled(day)) },
                             label = { Text(day.shortLabel) },
                             enabled = !uiState.isBusy,
                         )
@@ -479,7 +476,7 @@ fun WorkoutDetailScreenPreview() {
         uiState = WorkoutDetailUiState(
             workoutId = "w1",
             name = "Treino A",
-            dayOfWeek = WeekDay.MONDAY,
+            daysOfWeek = listOf(WeekDay.MONDAY),
             items = listOf(
                 WorkoutItem("e1", 0, sets = 3, reps = "10-12", loadKg = 20.0, restSeconds = 60),
                 WorkoutItem("e2", 1),

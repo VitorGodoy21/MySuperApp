@@ -91,6 +91,7 @@ class WorkoutDaoImpl(
     private fun WorkoutDto.toWriteMap(): Map<String, Any?> = mapOf(
         "name" to name,
         "dayOfWeek" to dayOfWeek,
+        "daysOfWeek" to daysOfWeek.orEmpty(),
         "items" to items.map { it.toWriteMap() },
         "exerciseIds" to exerciseIds,
         "notes" to notes,

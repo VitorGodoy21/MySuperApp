@@ -138,7 +138,7 @@ fun WorkoutListScreenPreview() {
         uiState = WorkoutListUiState(
             workouts = listOf(
                 Workout(
-                    id = "w1", name = "Treino A", dayOfWeek = WeekDay.MONDAY,
+                    id = "w1", name = "Treino A", daysOfWeek = listOf(WeekDay.MONDAY, WeekDay.THURSDAY),
                     items = listOf(
                         WorkoutItem("e1", 0), WorkoutItem("e2", 1),
                         WorkoutItem("e3", 2), WorkoutItem("e4", 3),

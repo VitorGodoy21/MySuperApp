@@ -22,7 +22,7 @@ data class WorkoutListUiState(
             return workouts.map { workout ->
                 WorkoutRow(
                     workout = workout,
-                    dayLabel = workout.dayOfWeek?.label,
+                    dayLabel = workout.daysLabel,
                     exerciseCount = workout.items.size,
                     preview = buildPreview(workout, namesById),
                 )

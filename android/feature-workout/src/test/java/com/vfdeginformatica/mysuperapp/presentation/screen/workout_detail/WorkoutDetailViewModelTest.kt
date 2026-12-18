@@ -186,7 +186,10 @@ class WorkoutDetailViewModelTest {
         advanceUntilIdle()
 
         vm.onEvent(WorkoutDetailEvent.NameChanged(" Treino A "))
-        vm.onEvent(WorkoutDetailEvent.DayChanged(WeekDay.MONDAY))
+        vm.onEvent(WorkoutDetailEvent.DayToggled(WeekDay.FRIDAY))
+        vm.onEvent(WorkoutDetailEvent.DayToggled(WeekDay.MONDAY))
+        vm.onEvent(WorkoutDetailEvent.DayToggled(WeekDay.WEDNESDAY))
+        vm.onEvent(WorkoutDetailEvent.DayToggled(WeekDay.WEDNESDAY))
         vm.onEvent(WorkoutDetailEvent.OtherGroupChanged(true))
         vm.onEvent(WorkoutDetailEvent.ExercisePicked("e1"))
         vm.onEvent(WorkoutDetailEvent.ExercisePicked("e2"))
@@ -198,7 +201,7 @@ class WorkoutDetailViewModelTest {
         val saved = repo.added.single()
         assertEquals("", saved.id)
         assertEquals("Treino A", saved.name)
-        assertEquals(WeekDay.MONDAY, saved.dayOfWeek)
+        assertEquals(listOf(WeekDay.MONDAY, WeekDay.FRIDAY), saved.daysOfWeek)
         assertTrue(saved.isOther)
         assertEquals(listOf("e2", "e1"), saved.items.map { it.exerciseId })
         assertEquals(listOf(0, 1), saved.items.map { it.order })
@@ -213,7 +216,7 @@ class WorkoutDetailViewModelTest {
                 Workout(
                     id = "w1",
                     name = "Treino B",
-                    dayOfWeek = WeekDay.TUESDAY,
+                    daysOfWeek = listOf(WeekDay.TUESDAY),
                     items = listOf(WorkoutItem("e2", 0, sets = 4), WorkoutItem("e1", 1)),
                     notes = "leve",
                     isOther = true,
@@ -227,7 +230,7 @@ class WorkoutDetailViewModelTest {
         assertTrue(loaded.isEditing)
         assertFalse(loaded.isLoading)
         assertEquals("Treino B", loaded.name)
-        assertEquals(WeekDay.TUESDAY, loaded.dayOfWeek)
+        assertEquals(listOf(WeekDay.TUESDAY), loaded.daysOfWeek)
         assertTrue(loaded.isOther)
         assertEquals("leve", loaded.notes)
         assertEquals(listOf("e2", "e1"), loaded.items.map { it.exerciseId })

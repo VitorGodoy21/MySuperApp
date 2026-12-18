@@ -25,10 +25,10 @@ class GetWorkoutHomeSummaryUseCaseTest {
     @Test
     fun `picks today's workout ignoring Outros and prefers name order`() = runTest {
         val workouts = listOf(
-            Workout(id = "b", name = "Treino B", dayOfWeek = WeekDay.WEDNESDAY),
-            Workout(id = "a", name = "Treino A", dayOfWeek = WeekDay.WEDNESDAY),
-            Workout(id = "o", name = "Aaa outros", dayOfWeek = WeekDay.WEDNESDAY, isOther = true),
-            Workout(id = "c", name = "Treino C", dayOfWeek = WeekDay.THURSDAY),
+            Workout(id = "b", name = "Treino B", daysOfWeek = listOf(WeekDay.MONDAY, WeekDay.WEDNESDAY)),
+            Workout(id = "a", name = "Treino A", daysOfWeek = listOf(WeekDay.WEDNESDAY)),
+            Workout(id = "o", name = "Aaa outros", daysOfWeek = listOf(WeekDay.WEDNESDAY), isOther = true),
+            Workout(id = "c", name = "Treino C", daysOfWeek = listOf(WeekDay.THURSDAY)),
         )
         val useCase = GetWorkoutHomeSummaryUseCase(FakeWorkoutRepository(workouts), FakeWorkoutSessionRepository())
 
@@ -39,9 +39,19 @@ class GetWorkoutHomeSummaryUseCaseTest {
     }
 
     @Test
+    fun `multi-day workout is today's workout on any of its days`() = runTest {
+        val useCase = GetWorkoutHomeSummaryUseCase(
+            FakeWorkoutRepository(listOf(Workout(id = "b", name = "B", daysOfWeek = listOf(WeekDay.MONDAY, WeekDay.WEDNESDAY)))),
+            FakeWorkoutSessionRepository(),
+        )
+
+        assertEquals("b", useCase(today).toList().last().data!!.todayWorkout?.id)
+    }
+
+    @Test
     fun `no workout scheduled today yields null`() = runTest {
         val useCase = GetWorkoutHomeSummaryUseCase(
-            FakeWorkoutRepository(listOf(Workout(id = "c", name = "C", dayOfWeek = WeekDay.THURSDAY))),
+            FakeWorkoutRepository(listOf(Workout(id = "c", name = "C", daysOfWeek = listOf(WeekDay.THURSDAY)))),
             FakeWorkoutSessionRepository(),
         )
 

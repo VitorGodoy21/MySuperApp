@@ -217,9 +217,9 @@ private fun WorkoutHeader(workout: Workout, uiState: WorkoutViewUiState) {
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(workout.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            workout.dayOfWeek?.let {
+            workout.daysLabel?.let {
                 Text(
-                    it.label,
+                    it,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.primary,
                 )

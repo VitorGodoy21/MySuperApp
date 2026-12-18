@@ -221,7 +221,7 @@ private fun WorkoutCard(workout: Workout, onClick: () -> Unit) {
                 Text(workout.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 val count = workout.items.size
                 val detail = listOfNotNull(
-                    workout.dayOfWeek?.label,
+                    workout.daysLabel,
                     "$count exercício" + if (count == 1) "" else "s",
                 ).joinToString(" • ")
                 Text(

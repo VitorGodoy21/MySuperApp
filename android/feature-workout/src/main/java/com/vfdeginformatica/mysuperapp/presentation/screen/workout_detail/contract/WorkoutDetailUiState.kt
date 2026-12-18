@@ -31,7 +31,7 @@ data class WorkoutDetailUiState(
     val workoutId: String? = null,
     val isLoading: Boolean = false,
     val name: String = "",
-    val dayOfWeek: WeekDay? = null,
+    val daysOfWeek: List<WeekDay> = emptyList(),
     val icon: WorkoutIcon = WorkoutIcon.DEFAULT,
     /** When true the hub lists the workout under the collapsible "Outros" group. */
     val isOther: Boolean = false,

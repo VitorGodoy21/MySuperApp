@@ -16,7 +16,7 @@ class GetWorkoutsUseCase @Inject constructor(
     operator fun invoke(): Flow<Resource<List<Workout>>> =
         readFlow("Erro ao carregar treinos") {
             repository.getWorkouts()?.sortedWith(
-                compareBy<Workout> { it.dayOfWeek?.ordinal ?: Int.MAX_VALUE }
+                compareBy<Workout> { it.daysOfWeek.firstOrNull()?.ordinal ?: Int.MAX_VALUE }
                     .thenBy { it.name.lowercase() }
             )
         }

@@ -22,7 +22,7 @@ class WorkoutListUiStateTest {
         val state = WorkoutListUiState(
             workouts = listOf(
                 Workout(
-                    id = "w1", name = "A", dayOfWeek = WeekDay.FRIDAY,
+                    id = "w1", name = "A", daysOfWeek = listOf(WeekDay.FRIDAY),
                     items = listOf("e1", "e2", "e3", "e4").mapIndexed { i, id -> WorkoutItem(id, i) },
                 )
             ),

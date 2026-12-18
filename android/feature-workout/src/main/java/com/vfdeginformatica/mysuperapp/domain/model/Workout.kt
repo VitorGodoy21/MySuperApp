@@ -17,7 +17,8 @@ data class WorkoutItem(
 data class Workout(
     val id: String = "",
     val name: String,
-    val dayOfWeek: WeekDay? = null,
+    /** Scheduled week days, sorted Monday→Sunday without duplicates; empty = unscheduled. */
+    val daysOfWeek: List<WeekDay> = emptyList(),
     val items: List<WorkoutItem> = emptyList(),
     val notes: String = "",
     val icon: WorkoutIcon = WorkoutIcon.DEFAULT,
@@ -26,4 +27,14 @@ data class Workout(
 ) {
     val exerciseIds: List<String>
         get() = items.map { it.exerciseId }.distinct()
+
+    /** "Seg, Qua, Sex" (or the full label when there is a single day); null when unscheduled. */
+    val daysLabel: String?
+        get() = when (daysOfWeek.size) {
+            0 -> null
+            1 -> daysOfWeek.single().label
+            else -> daysOfWeek.joinToString(", ") { it.shortLabel }
+        }
+
+    fun occursOn(day: WeekDay): Boolean = day in daysOfWeek
 }

@@ -71,7 +71,14 @@ class WorkoutDetailViewModel @Inject constructor(
                 }
             }
 
-            is WorkoutDetailEvent.DayChanged -> _uiState.update { it.copy(dayOfWeek = event.day) }
+            is WorkoutDetailEvent.DayToggled -> _uiState.update { state ->
+                val days = if (event.day in state.daysOfWeek) {
+                    state.daysOfWeek - event.day
+                } else {
+                    (state.daysOfWeek + event.day).sortedBy { it.ordinal }
+                }
+                state.copy(daysOfWeek = days)
+            }
 
             is WorkoutDetailEvent.IconChanged -> _uiState.update { it.copy(icon = event.icon) }
 
@@ -219,7 +226,7 @@ class WorkoutDetailViewModel @Inject constructor(
                                 it.copy(
                                     isLoading = false,
                                     name = workout.name,
-                                    dayOfWeek = workout.dayOfWeek,
+                                    daysOfWeek = workout.daysOfWeek,
                                     icon = workout.icon,
                                     isOther = workout.isOther,
                                     notes = workout.notes,
@@ -252,7 +259,7 @@ class WorkoutDetailViewModel @Inject constructor(
         val workout = Workout(
             id = state.workoutId.orEmpty(),
             name = state.name.trim(),
-            dayOfWeek = state.dayOfWeek,
+            daysOfWeek = state.daysOfWeek,
             icon = state.icon,
             isOther = state.isOther,
             items = reindex(state.items),

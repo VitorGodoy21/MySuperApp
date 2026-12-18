@@ -19,7 +19,10 @@ data class WorkoutDto(
     var id: String = "",
     var userId: String = "",
     var name: String = "",
+    /** Legacy single day; kept in sync with the first entry of [daysOfWeek] for older clients. */
     var dayOfWeek: String? = null,
+    /** `MONDAY`…`SUNDAY` names; legacy documents without the field fall back to [dayOfWeek]. */
+    var daysOfWeek: List<String>? = null,
     var items: List<WorkoutItemDto> = emptyList(),
     /** Denormalized from [items] so Firestore `array-contains` can find workouts using an exercise. */
     var exerciseIds: List<String> = emptyList(),
