@@ -1,10 +1,12 @@
 package com.vfdeginformatica.mysuperapp.presentation.screen.qrcode_list.components
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -18,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -30,6 +33,8 @@ fun QrCodeListItem(
     modifier: Modifier = Modifier,
     onItemClick: (QrCode) -> Unit = {}
 ) {
+    val qrBitmap = qrCode.qrcodeBitmap?.asImageBitmap()
+
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -47,12 +52,22 @@ fun QrCodeListItem(
                 .background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                imageVector = Icons.Default.QrCode2,
-                contentDescription = "QR Code",
-                modifier = Modifier.size(48.dp),
-                tint = MaterialTheme.colorScheme.primary
-            )
+            if (qrBitmap != null) {
+                Image(
+                    bitmap = qrBitmap,
+                    contentDescription = "QR Code ${qrCode.identifier.ifEmpty { qrCode.id }}",
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(6.dp)
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Default.QrCode2,
+                    contentDescription = "QR Code",
+                    modifier = Modifier.size(48.dp),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
         }
 
         // Title and Content
