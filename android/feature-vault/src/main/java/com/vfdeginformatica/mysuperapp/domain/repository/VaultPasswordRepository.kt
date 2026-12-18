@@ -36,14 +36,22 @@ interface VaultPasswordRepository {
 
 class VaultRemoteSnapshot(val revision: Long, val ciphertext: ByteArray)
 
-/** Documento único do backup no servidor; só trafega conteúdo já cifrado. */
+/**
+ * Documentos do backup no servidor ([PASSWORDS] = todas as senhas, [FILES] = lista dos arquivos e
+ * notas escolhidos); só trafega conteúdo já cifrado.
+ */
 interface VaultSyncRemote {
-    suspend fun read(userId: String): VaultRemoteSnapshot?
+    suspend fun read(userId: String, document: String): VaultRemoteSnapshot?
 
     /**
-     * Grava a revisão `expectedRevision + 1` (0 = o backup ainda não existe).
+     * Grava a revisão `expectedRevision + 1` (0 = o documento ainda não existe).
      * @return `false` quando outro aparelho já gravou uma revisão diferente.
      */
-    suspend fun write(userId: String, expectedRevision: Long, ciphertext: ByteArray): Boolean
-    suspend fun delete(userId: String)
+    suspend fun write(userId: String, document: String, expectedRevision: Long, ciphertext: ByteArray): Boolean
+    suspend fun delete(userId: String, document: String)
+
+    companion object {
+        const val PASSWORDS = "passwords"
+        const val FILES = "files"
+    }
 }

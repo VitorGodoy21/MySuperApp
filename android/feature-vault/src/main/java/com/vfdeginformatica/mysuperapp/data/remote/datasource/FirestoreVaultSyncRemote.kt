@@ -11,16 +11,16 @@ import com.vfdeginformatica.mysuperapp.domain.repository.VaultSyncRemote
 import kotlinx.coroutines.tasks.await
 
 /**
- * Backup das senhas em `users/{uid}/vault_sync/passwords`. O servidor recebe apenas `ciphertext`,
+ * Documentos do backup em `users/{uid}/vault_sync/{passwords|files}`. O servidor recebe apenas `ciphertext`,
  * já cifrado no aparelho com a chave de recuperação, e nunca a chave.
  */
 class FirestoreVaultSyncRemote(private val db: FirebaseFirestore) : VaultSyncRemote {
 
-    private fun document(userId: String): DocumentReference =
-        db.collection("users").document(userId).collection("vault_sync").document("passwords")
+    private fun reference(userId: String, document: String): DocumentReference =
+        db.collection("users").document(userId).collection("vault_sync").document(document)
 
-    override suspend fun read(userId: String): VaultRemoteSnapshot? = guarded {
-        val snapshot = document(userId).get(Source.SERVER).await()
+    override suspend fun read(userId: String, document: String): VaultRemoteSnapshot? = guarded {
+        val snapshot = reference(userId, document).get(Source.SERVER).await()
         if (!snapshot.exists()) return@guarded null
         VaultRemoteSnapshot(
             revision = snapshot.getLong(REVISION) ?: error(INVALID),
@@ -28,16 +28,16 @@ class FirestoreVaultSyncRemote(private val db: FirebaseFirestore) : VaultSyncRem
         )
     }
 
-    override suspend fun write(userId: String, expectedRevision: Long, ciphertext: ByteArray): Boolean = guarded {
-        val reference = document(userId)
+    override suspend fun write(userId: String, document: String, expectedRevision: Long, ciphertext: ByteArray): Boolean = guarded {
+        val target = reference(userId, document)
         db.runTransaction { transaction ->
-            val current = transaction.get(reference)
+            val current = transaction.get(target)
             val revision = if (current.exists()) current.getLong(REVISION) ?: -1L else 0L
             if (revision != expectedRevision) {
                 false
             } else {
                 transaction.set(
-                    reference,
+                    target,
                     mapOf(
                         "schema" to SCHEMA,
                         REVISION to expectedRevision + 1,
@@ -51,9 +51,9 @@ class FirestoreVaultSyncRemote(private val db: FirebaseFirestore) : VaultSyncRem
     }
 
     // Em transação para falhar sem conexão, em vez de ficar na fila de gravações offline.
-    override suspend fun delete(userId: String) = guarded {
-        val reference = document(userId)
-        db.runTransaction { transaction -> transaction.delete(reference) }.await()
+    override suspend fun delete(userId: String, document: String) = guarded {
+        val target = reference(userId, document)
+        db.runTransaction { transaction -> transaction.delete(target) }.await()
         Unit
     }
 

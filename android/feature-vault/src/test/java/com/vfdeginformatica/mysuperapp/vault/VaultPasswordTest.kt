@@ -29,7 +29,7 @@ class VaultPasswordTest {
     private val scope = TestScope()
     private val io = UnconfinedTestDispatcher(scope.testScheduler)
     private val deviceA = VaultFixture(io)
-    private val deviceB = VaultFixture(io, deviceA.remote, device = "b").also { it.clock = 500_000L }
+    private val deviceB = VaultFixture(io, deviceA.remote, device = "b", storage = deviceA.storage).also { it.clock = 500_000L }
     private val passwords = deviceA.passwords
     private val key = ByteArray(32) { (it + 1).toByte() }
 

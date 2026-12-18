@@ -24,8 +24,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
+import com.vfdeginformatica.mysuperapp.domain.use_case.vault.VaultSyncStatus
 import com.vfdeginformatica.mysuperapp.presentation.screen.vault_password_sync.contract.VaultPasswordSyncEvent
 import com.vfdeginformatica.mysuperapp.presentation.screen.vault_password_sync.contract.VaultPasswordSyncUiState
 
@@ -34,6 +36,7 @@ fun VaultPasswordSyncScreen(
     state: VaultPasswordSyncUiState,
     onEvent: (VaultPasswordSyncEvent) -> Unit,
     onRevealKey: () -> Unit,
+    onOpenFiles: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     state.newKey?.let { NewKeyDialog(it, state, onEvent) }
@@ -45,10 +48,11 @@ fun VaultPasswordSyncScreen(
             text = {
                 Text(
                     if (deleteRemote) {
-                        "O backup cifrado será apagado do servidor e o backup será desativado neste aparelho. " +
-                            "As senhas continuam guardadas aqui. Outros aparelhos conectados deixam de sincronizar."
+                        "Tudo o que está na nuvem será apagado: as senhas e os arquivos e notas enviados. " +
+                            "O backup será desativado neste aparelho. O que está guardado aqui continua aqui. " +
+                            "Itens que só existem na nuvem serão perdidos. Outros aparelhos deixam de sincronizar."
                     } else {
-                        "As senhas continuam neste aparelho e o backup permanece na nuvem. " +
+                        "Senhas, arquivos e notas continuam neste aparelho e o backup permanece na nuvem. " +
                             "Para reconectar depois você vai precisar da chave de recuperação."
                     },
                 )
@@ -84,14 +88,23 @@ fun VaultPasswordSyncScreen(
             ) {
                 if (state.isWorking) LinearProgressIndicator(Modifier.fillMaxWidth())
                 Text(
-                    "As senhas podem ter um backup na nuvem cifrado neste aparelho antes do envio. " +
-                        "O servidor guarda apenas o conteúdo cifrado e nunca recebe a chave. " +
-                        "Arquivos e notas do cofre não são enviados.",
+                    "O backup é cifrado neste aparelho antes do envio. O servidor guarda apenas conteúdo cifrado " +
+                        "e nunca recebe a chave. Uma única chave de recuperação abre tudo em outro aparelho.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 if (status.isEnabled) {
-                    Enabled(state, status.hasPendingChanges, onEvent, onRevealKey)
+                    Enabled(state, status, onEvent, onRevealKey, onOpenFiles)
                 } else {
+                    Scope(
+                        title = "Senhas",
+                        rule = "Todas, automaticamente",
+                        body = "Com o backup ativado, todas as senhas vão para a nuvem sem você precisar escolher.",
+                    )
+                    Scope(
+                        title = "Arquivos e notas",
+                        rule = "Somente os que você escolher",
+                        body = "Nenhum arquivo ou nota é enviado sozinho. Você escolhe item por item depois de ativar.",
+                    )
                     Disabled(status.hasRemoteBackup, state.isWorking, onEvent)
                 }
             }
@@ -110,12 +123,12 @@ private fun Disabled(hasRemoteBackup: Boolean?, isWorking: Boolean, onEvent: (Va
                     OutlinedButton(onClick = { onEvent(VaultPasswordSyncEvent.Refresh) }) { Text("Tentar novamente") }
                 }
                 true -> {
-                    Text("Esta conta já tem um backup. Informe a chave de recuperação para trazer as senhas para este aparelho.")
+                    Text("Esta conta já tem um backup. Informe a chave de recuperação para trazer as senhas e poder baixar os arquivos e notas enviados.")
                     Button(onClick = { onEvent(VaultPasswordSyncEvent.ConnectRequested) }, enabled = !isWorking) {
                         Text("Conectar com a chave de recuperação")
                     }
                     Text(
-                        "Perdeu a chave? O backup atual não pode ser aberto. Você pode apagá-lo e ativar um novo com as senhas deste aparelho.",
+                        "Perdeu a chave? O backup atual não pode ser aberto. Você pode apagá-lo e ativar um novo; o que só existe na nuvem será perdido.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -126,7 +139,7 @@ private fun Disabled(hasRemoteBackup: Boolean?, isWorking: Boolean, onEvent: (Va
                 false -> {
                     Text(
                         "Ao ativar, o app gera uma chave de recuperação. Só ela abre o backup em outro aparelho: " +
-                            "sem a chave e sem este aparelho, as senhas não podem ser recuperadas.",
+                            "sem a chave e sem este aparelho, nada do backup pode ser recuperado.",
                     )
                     Button(onClick = { onEvent(VaultPasswordSyncEvent.EnableRequested) }, enabled = !isWorking) {
                         Text("Ativar backup na nuvem")
@@ -137,31 +150,75 @@ private fun Disabled(hasRemoteBackup: Boolean?, isWorking: Boolean, onEvent: (Va
     }
 }
 
+/** Bloco que deixa explícito o que entra no backup para cada tipo de conteúdo. */
 @Composable
-private fun Enabled(
-    state: VaultPasswordSyncUiState,
-    hasPendingChanges: Boolean,
-    onEvent: (VaultPasswordSyncEvent) -> Unit,
-    onRevealKey: () -> Unit,
+private fun Scope(
+    title: String,
+    rule: String,
+    body: String,
+    content: @Composable () -> Unit = {},
 ) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Backup ativado", style = MaterialTheme.typography.titleMedium)
+            Text(title, style = MaterialTheme.typography.titleMedium)
             Text(
-                if (hasPendingChanges) "Há alterações neste aparelho que ainda não foram enviadas."
-                else "As senhas deste aparelho estão iguais às do backup desde a última sincronização.",
+                text = rule.uppercase(),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
             )
-            Button(onClick = { onEvent(VaultPasswordSyncEvent.SyncNow) }, enabled = !state.isWorking) {
-                Text("Sincronizar agora")
-            }
+            Text(body, style = MaterialTheme.typography.bodyMedium)
+            content()
         }
+    }
+}
+
+@Composable
+private fun Enabled(
+    state: VaultPasswordSyncUiState,
+    status: VaultSyncStatus,
+    onEvent: (VaultPasswordSyncEvent) -> Unit,
+    onRevealKey: () -> Unit,
+    onOpenFiles: () -> Unit,
+) {
+    Scope(
+        title = "Senhas",
+        rule = "Todas, automaticamente",
+        body = "Todas as senhas deste aparelho (${status.passwordCount}) entram no backup, sem você precisar escolher. " +
+            "O envio acontece ao abrir a tela de Senhas ou em Sincronizar agora.",
+    ) {
+        Text(
+            text = if (status.hasPendingChanges) "Há alterações neste aparelho que ainda não foram enviadas."
+            else "Em dia desde a última sincronização.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Button(onClick = { onEvent(VaultPasswordSyncEvent.SyncNow) }, enabled = !state.isWorking) {
+            Text("Sincronizar agora")
+        }
+    }
+    Scope(
+        title = "Arquivos e notas",
+        rule = "Somente os que você escolher",
+        body = "Nada é enviado sozinho. Um arquivo ou nota só vai para a nuvem quando você o escolhe, " +
+            "e fica lá até você remover.",
+    ) {
+        Text(
+            text = when (val cloud = status.cloudItemCount) {
+                null -> "${status.localItemCount} neste aparelho. Não foi possível consultar a nuvem agora."
+                else -> "$cloud na nuvem • ${status.localItemCount} neste aparelho."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Button(onClick = onOpenFiles, enabled = !state.isWorking) { Text("Escolher arquivos e notas") }
     }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Chave de recuperação", style = MaterialTheme.typography.titleMedium)
             val key = state.revealedKey
             if (key == null) {
-                Text("Necessária para abrir o backup em outro aparelho. Exibi-la pede a confirmação da sua identidade.")
+                Text("A mesma chave abre as senhas e os arquivos em outro aparelho. Exibi-la pede a confirmação da sua identidade.")
                 OutlinedButton(onClick = onRevealKey, enabled = !state.isWorking) { Text("Ver chave de recuperação") }
             } else {
                 KeyText(key)

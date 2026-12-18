@@ -23,6 +23,15 @@ service firebase.storage {
         && request.resource.size < 5 * 1024 * 1024;
     }
 
+    // Arquivos e notas do Cofre escolhidos para backup. O conteúdo chega cifrado pelo aparelho;
+    // só o dono lê, lista, grava e apaga.
+    match /vault_backup/{userId}/{fileName} {
+      allow read, delete: if request.auth != null && request.auth.uid == userId;
+      allow create, update: if request.auth != null && request.auth.uid == userId
+        && request.resource.contentType == 'application/octet-stream'
+        && request.resource.size <= 512 * 1024 * 1024;
+    }
+
     // Instalador e fontes do auxiliar de downloads (portal web → aba Downloads).
     // Leitura só para contas autenticadas; upload apenas via Admin SDK
     // (`npm --prefix web\functions run publish:downloader`), nunca pelo cliente.

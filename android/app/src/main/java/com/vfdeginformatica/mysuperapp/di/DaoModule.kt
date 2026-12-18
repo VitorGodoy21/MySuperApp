@@ -33,7 +33,10 @@ import com.vfdeginformatica.mysuperapp.data.local.vault.VaultAccount
 import com.vfdeginformatica.mysuperapp.data.local.vault.VaultFileStore
 import com.vfdeginformatica.mysuperapp.data.local.vault.VaultKeyWrapper
 import com.vfdeginformatica.mysuperapp.data.local.vault.VaultSession
+import com.google.firebase.storage.FirebaseStorage
+import com.vfdeginformatica.mysuperapp.data.remote.datasource.FirebaseVaultBackupRemote
 import com.vfdeginformatica.mysuperapp.data.remote.datasource.FirestoreVaultSyncRemote
+import com.vfdeginformatica.mysuperapp.domain.repository.VaultBackupRemote
 import com.vfdeginformatica.mysuperapp.domain.repository.VaultSyncRemote
 import dagger.Module
 import dagger.Provides
@@ -74,6 +77,10 @@ object DaoModule {
     @Provides
     @Singleton
     fun provideVaultSyncRemote(): VaultSyncRemote = FirestoreVaultSyncRemote(FirebaseFirestore.getInstance())
+
+    @Provides
+    @Singleton
+    fun provideVaultBackupRemote(): VaultBackupRemote = FirebaseVaultBackupRemote(FirebaseStorage.getInstance())
     @Provides
     @Singleton
     fun provideRecipeDao(): RecipeDao =

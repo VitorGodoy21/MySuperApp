@@ -54,6 +54,12 @@ interface VaultRepository {
     suspend fun decryptToTemp(userId: String, id: String): File
     fun clearTemp()
 
+    /** id do item → identificador do conteúdo atual (muda a cada edição de uma nota). */
+    suspend fun contentIds(userId: String): Map<String, String>
+
+    /** Recria no cofre um item vindo do backup, com o mesmo id e identificador de conteúdo. */
+    suspend fun restoreEntry(userId: String, entry: VaultEntry, contentId: String, source: InputStream): VaultEntry
+
     suspend fun rename(userId: String, id: String, name: String): VaultEntry
     suspend fun delete(userId: String, id: String)
 

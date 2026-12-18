@@ -63,7 +63,8 @@ class VaultPasswordViewModelsTest {
     }
 
     private fun list() = VaultPasswordListViewModel(
-        repository, GetVaultPasswordsUseCase(passwords), GetVaultSyncStatusUseCase(passwords), SyncVaultPasswordsUseCase(passwords),
+        repository, GetVaultPasswordsUseCase(passwords), GetVaultSyncStatusUseCase(passwords, repository, vault.files),
+        SyncVaultPasswordsUseCase(passwords),
     )
 
     private fun detail(id: String? = null) = VaultPasswordDetailViewModel(
@@ -72,9 +73,10 @@ class VaultPasswordViewModelsTest {
     )
 
     private fun sync() = VaultPasswordSyncViewModel(
-        repository, GetVaultSyncStatusUseCase(passwords), EnableVaultSyncUseCase(passwords), ConnectVaultSyncUseCase(passwords),
+        repository, GetVaultSyncStatusUseCase(passwords, repository, vault.files),
+        EnableVaultSyncUseCase(passwords, vault.files), ConnectVaultSyncUseCase(passwords),
         SyncVaultPasswordsUseCase(passwords), RevealVaultRecoveryKeyUseCase(passwords, vault.authenticator),
-        DisableVaultSyncUseCase(passwords),
+        DisableVaultSyncUseCase(passwords, vault.files),
     )
 
     private fun <T> TestScope.collect(flow: Flow<T>): List<T> {
@@ -258,7 +260,7 @@ class VaultPasswordViewModelsTest {
 
     @Test
     fun `sync screen connects to an existing backup, rejects a wrong key and can delete the backup`() = runTest(dispatcher) {
-        val other = VaultFixture(dispatcher, vault.remote, device = "b")
+        val other = VaultFixture(dispatcher, vault.remote, device = "b", storage = vault.storage)
         try {
             other.createUnlocked()
             other.passwords.save("alice", VaultPassword(title = "Do outro aparelho", password = "x"))

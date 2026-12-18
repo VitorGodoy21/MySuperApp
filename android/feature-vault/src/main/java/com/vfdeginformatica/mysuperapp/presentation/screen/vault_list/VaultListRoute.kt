@@ -37,6 +37,7 @@ fun VaultListRoute(
     onOpenFile: (String) -> Unit,
     onOpenNote: (String?) -> Unit,
     onOpenPasswords: () -> Unit,
+    onOpenBackup: () -> Unit,
     viewModel: VaultListViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -101,6 +102,7 @@ fun VaultListRoute(
                 if (entry.type == VaultEntryType.NOTE) onOpenNote(entry.id) else onOpenFile(entry.id)
             },
             onOpenPasswords = onOpenPasswords,
+            onOpenBackup = onOpenBackup,
             modifier = Modifier.padding(padding),
         )
     }

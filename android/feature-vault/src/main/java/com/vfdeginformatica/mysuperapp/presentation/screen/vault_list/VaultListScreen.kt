@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.StickyNote2
+import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Warning
@@ -66,6 +67,7 @@ fun VaultListScreen(
     onOpenSecuritySettings: () -> Unit,
     onOpenEntry: (VaultEntry) -> Unit,
     onOpenPasswords: () -> Unit,
+    onOpenBackup: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (state.showWipeConfirmation) {
@@ -117,7 +119,7 @@ fun VaultListScreen(
                 actionLabel = "Apagar e criar novo",
                 onAction = { onEvent(VaultListEvent.WipeRequested) },
             )
-            VaultStatus.Unlocked -> VaultContent(state, onEvent, onOpenEntry, onOpenPasswords)
+            VaultStatus.Unlocked -> VaultContent(state, onEvent, onOpenEntry, onOpenPasswords, onOpenBackup)
         }
     }
 }
@@ -210,6 +212,7 @@ private fun VaultContent(
     onEvent: (VaultListEvent) -> Unit,
     onOpenEntry: (VaultEntry) -> Unit,
     onOpenPasswords: () -> Unit,
+    onOpenBackup: () -> Unit,
 ) {
     val entries = state.visibleEntries
     LazyColumn(
@@ -221,28 +224,13 @@ private fun VaultContent(
             item(key = "import") { ImportCard(progress) { onEvent(VaultListEvent.ImportCancelled) } }
         }
         item(key = "passwords") {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onOpenPasswords),
-            ) {
-                Row(
-                    modifier = Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Icon(Icons.Default.Key, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Column(Modifier.weight(1f)) {
-                        Text("Senhas", style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            "Cadastro de senhas com backup cifrado opcional",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
-                }
-            }
+            ShortcutCard(Icons.Default.Key, "Senhas", "Cadastro de senhas, todas incluídas no backup quando ativado", onOpenPasswords)
+        }
+        item(key = "backup") {
+            ShortcutCard(
+                Icons.Default.Cloud, "Backup na nuvem",
+                "Senhas: todas. Arquivos e notas: só os que você escolher", onOpenBackup,
+            )
         }
         item(key = "search") {
             OutlinedTextField(
@@ -296,6 +284,28 @@ private fun VaultContent(
     }
     if (state.isLoading && state.entries.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+    }
+}
+
+@Composable
+private fun ShortcutCard(icon: ImageVector, title: String, description: String, onClick: () -> Unit) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+        }
     }
 }
 
@@ -366,5 +376,6 @@ private fun VaultListScreenPreview() {
         onOpenSecuritySettings = {},
         onOpenEntry = {},
         onOpenPasswords = {},
+        onOpenBackup = {},
     )
 }

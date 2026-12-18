@@ -136,6 +136,42 @@ applyTo: "android/feature-vault/**"
 - `FirestoreVaultSyncRemote` is bound in `:app` `DaoModule`; `VaultPasswordRepository` in
   `RepositoryModule`. Deletion runs in a transaction so it fails offline instead of being queued.
 
+### File and note backup (on demand)
+
+- Same backup and same recovery key as the passwords, but **nothing is automatic**: a file or note
+  goes to the cloud only when the user sends it from `vault_backup_files_screen`, and stays there
+  until removed. The backup screen (`vault_password_sync_screen`, title "Backup na nuvem", reached
+  from the vault list and from the password list) must keep the two scopes visibly separate:
+  "Senhas — todas, automaticamente" and "Arquivos e notas — somente os que você escolher".
+- `VaultFileBackupRepositoryImpl`: content is decrypted from the vault and re-encrypted with the
+  recovery key (associated data `vaultsync:v1:{uid}:file:{contentId}`) into a temp file in
+  `cacheDir/vault_tmp/` (ciphertext only), uploaded to Storage `vault_backup/{uid}/{contentId}.bin`
+  (`FirebaseVaultBackupRemote`) and then listed in the encrypted manifest
+  `users/{uid}/vault_sync/files` (`VaultIndexCodec` entries, associated data
+  `vaultsync:v1:{uid}:files`, same revision transaction as the passwords document).
+  `VaultSyncRemote` takes the document name (`PASSWORDS` / `FILES`).
+- `contentId` is the local blob id (`VaultRepository.contentIds`); notes get a new one on every
+  save. States: `LOCAL_ONLY`, `BACKED_UP`, `OUTDATED` (this device changed the item after sending),
+  `CLOUD_NEWER` (the manifest entry has a later `updatedAt`: another device sent a newer version, so
+  the screen offers the download and `backUp` refuses to overwrite it) and `CLOUD_ONLY`. Updating
+  re-uploads only when the content id changed; the old object is deleted after the manifest points
+  to the new one. Removal deletes the object first, then the manifest entry, so a failure leaves a
+  listed item that can be retried.
+- `backUp` first runs `passwords.sync` (the account backup must exist and still open with this
+  device's key before any file is sent, otherwise enabling on another device could purge it) and
+  decides upload-or-skip against the same manifest revision it then writes.
+- Restore downloads to a temp file, decrypts and calls `VaultRepository.restoreEntry` with the same
+  entry id and content id; it refuses to overwrite content the local index already uses.
+- Transfers run only while the app is open and the vault unlocked (no WorkManager): locking clears
+  the temp folder and the screen cancels the job. One cloud operation at a time. Item limit 500 MB
+  (Storage rule 512 MiB); the list document is refused above 900 000 bytes.
+- "Apagar o backup da nuvem" deletes passwords, manifest and (best effort, reported when incomplete)
+  every object under `vault_backup/{uid}`. Enabling a backup again purges leftovers first, but only
+  after confirming that no passwords backup exists. Cloud-only items are lost on deletion.
+- Storage rules: `vault_backup/{uid}/{file}` owner-only read/list/write/delete,
+  `application/octet-stream`, ≤ 512 MiB. Firestore `vault_sync` allows docs `passwords` and `files`.
+  The dev Firebase project has no Storage, so file backup only works on prd.
+
 ## Tests and validation
 
 - `.\gradlew.bat -p android :feature-vault:testDebugUnitTest` and `:feature-vault:lintDebug`.
@@ -143,7 +179,9 @@ applyTo: "android/feature-vault/**"
   wrapper/account; `VaultViewModelsTest` drives the three ViewModels over the same fixture.
   `VaultPasswordTest` covers grouping, generator, recovery key, merge, the encrypted store and sync
   between two fixtures sharing a `FakeVaultSyncRemote`; `VaultPasswordViewModelsTest` the three
-  password ViewModels. Firestore itself is only exercised through the rules emulator tests.
+  password ViewModels. `VaultFileBackupTest` covers selected-only upload, outdated items, removal,
+  tampering, deletion and the files ViewModel with a `FakeVaultBackupRemote`. Firestore and Storage
+  themselves are only exercised through the rules emulator tests.
 - The Keystore key and BiometricPrompt are **not** covered by unit tests. After touching
   `KeystoreVaultKeyWrapper` or `BiometricVaultAuthenticator`, check on a device: create, unlock with
   biometrics and with PIN, auto-lock on background, import/export through the pickers, and a device

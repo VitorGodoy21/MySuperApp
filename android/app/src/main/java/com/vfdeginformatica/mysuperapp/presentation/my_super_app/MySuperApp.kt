@@ -49,6 +49,7 @@ import com.vfdeginformatica.mysuperapp.presentation.screen.home.HomeRoute
 import com.vfdeginformatica.mysuperapp.presentation.screen.recipe_list.RecipeListRoute
 import com.vfdeginformatica.mysuperapp.presentation.screen.recipe_view.RecipeViewRoute
 import com.vfdeginformatica.mysuperapp.presentation.screen.recipe_detail.RecipeDetailRoute
+import com.vfdeginformatica.mysuperapp.presentation.screen.vault_backup_files.VaultBackupFilesRoute
 import com.vfdeginformatica.mysuperapp.presentation.screen.vault_file_view.VaultFileViewRoute
 import com.vfdeginformatica.mysuperapp.presentation.screen.vault_list.VaultListRoute
 import com.vfdeginformatica.mysuperapp.presentation.screen.vault_note_detail.VaultNoteDetailRoute
@@ -199,6 +200,7 @@ fun MySuperApp(
                         onOpenFile = { navController.navigate(Screen.VaultFileViewScreen.createRoute(it)) },
                         onOpenNote = { navController.navigate(Screen.VaultNoteDetailScreen.createRoute(it)) },
                         onOpenPasswords = { navController.navigate(Screen.VaultPasswordListScreen.route) },
+                        onOpenBackup = { navController.navigate(Screen.VaultPasswordSyncScreen.route) },
                     )
                 }
                 composable(route = Screen.VaultPasswordListScreen.route) {
@@ -219,7 +221,13 @@ fun MySuperApp(
                     VaultPasswordDetailRoute(onNavigateUp = { navController.navigateUp() })
                 }
                 composable(route = Screen.VaultPasswordSyncScreen.route) {
-                    VaultPasswordSyncRoute(onNavigateUp = { navController.navigateUp() })
+                    VaultPasswordSyncRoute(
+                        onNavigateUp = { navController.navigateUp() },
+                        onOpenFiles = { navController.navigate(Screen.VaultBackupFilesScreen.route) },
+                    )
+                }
+                composable(route = Screen.VaultBackupFilesScreen.route) {
+                    VaultBackupFilesRoute(onNavigateUp = { navController.navigateUp() })
                 }
                 composable(
                     route = Screen.VaultFileViewScreen.route,

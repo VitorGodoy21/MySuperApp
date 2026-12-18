@@ -111,14 +111,15 @@ service cloud.firestore {
         allow write: if false;
       }
 
-      // Backup das senhas do Cofre: um único documento por conta, cifrado no aparelho com uma
-      // chave que nunca chega ao servidor. As regras só controlam dono, formato e a ordem das revisões.
+      // Backup do Cofre, cifrado no aparelho com uma chave que nunca chega ao servidor:
+      // `passwords` = todas as senhas; `files` = lista dos arquivos e notas escolhidos (o conteúdo
+      // deles fica no Storage). As regras só controlam dono, formato e a ordem das revisões.
       match /vault_sync/{docId} {
-        allow read, delete: if isSelf(userId) && docId == 'passwords';
-        allow create: if isSelf(userId) && docId == 'passwords'
+        allow read, delete: if isSelf(userId) && docId in ['passwords', 'files'];
+        allow create: if isSelf(userId) && docId in ['passwords', 'files']
           && validVaultSync(request.resource.data)
           && request.resource.data.revision == 1;
-        allow update: if isSelf(userId) && docId == 'passwords'
+        allow update: if isSelf(userId) && docId in ['passwords', 'files']
           && validVaultSync(request.resource.data)
           && request.resource.data.revision == resource.data.revision + 1;
       }

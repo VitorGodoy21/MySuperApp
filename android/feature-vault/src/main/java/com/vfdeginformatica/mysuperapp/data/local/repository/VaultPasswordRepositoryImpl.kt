@@ -123,14 +123,14 @@ class VaultPasswordRepositoryImpl(
 
     override suspend fun hasRemoteBackup(userId: String): Boolean = withContext(io) {
         requireAccount(userId)
-        remote.read(userId) != null
+        remote.read(userId, VaultSyncRemote.PASSWORDS) != null
     }
 
     override suspend fun enableSync(userId: String, recoveryKey: ByteArray) = withContext(io) {
         requireAccount(userId)
         require(recoveryKey.size == VaultRecoveryKey.KEY_SIZE_BYTES) { "Chave de recuperação inválida" }
         syncMutex.withLock {
-            check(remote.read(userId) == null) { BACKUP_EXISTS }
+            check(remote.read(userId, VaultSyncRemote.PASSWORDS) == null) { BACKUP_EXISTS }
             fileMutex.withLock { writeState(userId, SyncState(recoveryKey.copyOf(), 0, dirty = true)) }
         }
         try {
@@ -146,7 +146,7 @@ class VaultPasswordRepositoryImpl(
         requireAccount(userId)
         require(recoveryKey.size == VaultRecoveryKey.KEY_SIZE_BYTES) { "Chave de recuperação inválida" }
         syncMutex.withLock {
-            val snapshot = remote.read(userId) ?: error("Não há backup na nuvem para esta conta")
+            val snapshot = remote.read(userId, VaultSyncRemote.PASSWORDS) ?: error("Não há backup na nuvem para esta conta")
             // Só uma chave que abre o backup é aceita; nada local muda antes disso.
             decryptSnapshot(userId, recoveryKey, snapshot.ciphertext)
             fileMutex.withLock { writeState(userId, SyncState(recoveryKey.copyOf(), snapshot.revision, dirty = true)) }
@@ -159,7 +159,7 @@ class VaultPasswordRepositoryImpl(
         syncMutex.withLock {
             repeat(MAX_ATTEMPTS) {
                 val state = fileMutex.withLock { readState(userId) } ?: return@withContext
-                val snapshot = remote.read(userId)
+                val snapshot = remote.read(userId, VaultSyncRemote.PASSWORDS)
                 if (snapshot == null && state.revision > 0) {
                     fileMutex.withLock { store.syncFile(userId).delete() }
                     error("O backup foi apagado da nuvem por outro aparelho. Ative o backup de novo se quiser mantê-lo.")
@@ -199,7 +199,7 @@ class VaultPasswordRepositoryImpl(
                     return@withContext
                 }
                 val expected = snapshot?.revision ?: 0
-                if (remote.write(userId, expected, encryptSnapshot(userId, state.key, merged))) {
+                if (remote.write(userId, VaultSyncRemote.PASSWORDS, expected, encryptSnapshot(userId, state.key, merged))) {
                     finishSync(userId, expected + 1, merged)
                     return@withContext
                 }
@@ -236,7 +236,7 @@ class VaultPasswordRepositoryImpl(
     override suspend fun deleteRemoteBackup(userId: String) = withContext(io) {
         requireAccount(userId)
         syncMutex.withLock {
-            remote.delete(userId)
+            remote.delete(userId, VaultSyncRemote.PASSWORDS)
             fileMutex.withLock { store.syncFile(userId).delete() }
         }
         Unit

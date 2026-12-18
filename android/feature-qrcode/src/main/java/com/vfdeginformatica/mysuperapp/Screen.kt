@@ -78,7 +78,9 @@ sealed class Screen(val route: String) {
         fun createRoute(entryId: String? = null): String =
             if (entryId.isNullOrBlank()) "vault_password_detail_screen" else "vault_password_detail_screen?entryId=$entryId"
     }
+    /** Backup na nuvem do cofre: senhas (todas) e arquivos e notas (só os escolhidos). */
     object VaultPasswordSyncScreen : Screen("vault_password_sync_screen")
+    object VaultBackupFilesScreen : Screen("vault_backup_files_screen")
 
     // Academia (feature-workout)
     object WorkoutHubScreen : Screen("workout_hub_screen")

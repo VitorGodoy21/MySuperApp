@@ -203,6 +203,31 @@ class VaultRepositoryImpl(
             checkNotNull(saved)
         }
 
+    override suspend fun contentIds(userId: String): Map<String, String> = withContext(io) {
+        requireAccount(userId)
+        readIndex(userId).associate { it.entry.id to it.blobId }
+    }
+
+    override suspend fun restoreEntry(
+        userId: String,
+        entry: VaultEntry,
+        contentId: String,
+        source: InputStream,
+    ): VaultEntry = withContext(io) {
+        requireAccount(userId)
+        // Gravar por cima do conteúdo que o índice já usa o destruiria se a restauração falhasse.
+        check(readIndex(userId).none { it.blobId == contentId }) { "Este item já está neste aparelho" }
+        val size = writeBlob(userId, contentId) { target -> copy(source, target) {} }
+        val restored = entry.copy(name = VaultEntry.cleanName(entry.name).ifBlank { "Arquivo" }, size = size)
+        var replacedBlob: String? = null
+        commit(userId, contentId) { entries ->
+            replacedBlob = entries.firstOrNull { it.entry.id == entry.id }?.blobId?.takeIf { it != contentId }
+            entries.filterNot { it.entry.id == entry.id } + VaultStoredEntry(restored, contentId)
+        }
+        replacedBlob?.let { old -> runCatching { store.blobFile(userId, old).delete() } }
+        restored
+    }
+
     override suspend fun readBytes(userId: String, id: String, maxBytes: Long): ByteArray = withContext(io) {
         requireAccount(userId)
         val stored = find(userId, id)

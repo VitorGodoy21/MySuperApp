@@ -85,9 +85,11 @@
   lock screen loses the content. The vault also holds a password manager (`vault_password_list_screen`,
   `vault_password_detail_screen?entryId=`, `vault_password_sync_screen`): passwords live in one encrypted
   file on the device and may have an optional end-to-end encrypted backup in
-  `users/{uid}/vault_sync/passwords`, protected by a recovery key that only the user keeps (files and
-  notes never sync). See `.github/instructions/feature-vault.instructions.md`. Publish Firestore rules,
-  then Hosting, before using the portal switch or the password backup.
+  `users/{uid}/vault_sync/passwords`, protected by a recovery key that only the user keeps. Files and
+  notes are never sent automatically: the user picks which ones go to the same backup
+  (`vault_backup_files_screen`; ciphertext in Storage `vault_backup/{uid}/`, encrypted list in
+  `users/{uid}/vault_sync/files`). See `.github/instructions/feature-vault.instructions.md`. Publish
+  Firestore and Storage rules, then Hosting, before using the portal switch or the backup.
 
 - The financial dashboard's new-transaction FAB expands into "Gasto" / "Receita" floating actions. Navigate with `Screen.NewTransactionScreen.createRoute(type.name)` (`new_transaction_screen/{transactionType}`); the required argument initializes `NewTransactionViewModel` via `SavedStateHandle`, and the form never allows changing that type. `AppScaffold.floatingActionButtonContent` supports this custom menu while retaining the default FAB on other screens.
 

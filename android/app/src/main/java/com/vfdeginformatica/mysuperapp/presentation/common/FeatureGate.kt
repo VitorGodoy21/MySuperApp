@@ -33,6 +33,7 @@ object FeatureGate {
     private val vaultRoutes = listOf(
         Screen.VaultListScreen, Screen.VaultFileViewScreen, Screen.VaultNoteDetailScreen,
         Screen.VaultPasswordListScreen, Screen.VaultPasswordDetailScreen, Screen.VaultPasswordSyncScreen,
+        Screen.VaultBackupFilesScreen,
     ).map { it.route }
 
     private val workoutRoutes = listOf(
