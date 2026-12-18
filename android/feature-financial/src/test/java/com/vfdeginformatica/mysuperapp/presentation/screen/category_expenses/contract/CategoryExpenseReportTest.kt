@@ -4,6 +4,7 @@ import com.vfdeginformatica.mysuperapp.domain.model.Transaction
 import com.vfdeginformatica.mysuperapp.domain.model.TransactionCategory
 import com.vfdeginformatica.mysuperapp.presentation.screen.new_transaction.contract.TransactionType
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -29,6 +30,15 @@ class CategoryExpenseReportTest {
         assertEquals(60.0, report.categories.single { it.categoryId == "food" }.total, 0.001)
         assertEquals(30.0, report.categories.single { it.categoryId == null }.total, 0.001)
         assertEquals(100.0, report.categories.sumOf { it.percent }, 0.001)
+        val homeItem = report.categories.single { it.categoryId == "home" }.items.single()
+        assertEquals("shared", homeItem.transactionId)
+        assertEquals("shared", homeItem.title)
+        assertEquals(60.0, homeItem.amount, 0.001)
+        assertTrue(homeItem.isSharedAcrossCategories)
+        val uncategorizedItem = report.categories.single { it.categoryId == null }.items.single()
+        assertEquals("uncategorized", uncategorizedItem.title)
+        assertEquals(30.0, uncategorizedItem.amount, 0.001)
+        assertFalse(uncategorizedItem.isSharedAcrossCategories)
     }
 
     @Test

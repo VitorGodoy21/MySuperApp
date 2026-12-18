@@ -12,6 +12,14 @@ data class CategoryExpenseTotal(
     val title: String,
     val total: Double,
     val percent: Double,
+    val items: List<CategoryExpenseItem> = emptyList(),
+)
+
+data class CategoryExpenseItem(
+    val transactionId: String,
+    val title: String,
+    val amount: Double,
+    val isSharedAcrossCategories: Boolean,
 )
 
 data class CategoryExpenseReport(
@@ -43,17 +51,22 @@ data class CategoryExpenseReport(
                 .filter { it.type == TransactionType.EXPENSE }
                 .associate { it.id to it.title }
             val totals = mutableMapOf<String?, Double>()
+            val itemsByCategory = mutableMapOf<String?, MutableList<CategoryExpenseItem>>()
 
             transactions.expenses().forEach { transaction ->
                 if (transaction.amount <= 0.0) return@forEach
                 val categoryIds = transaction.categoryIds.distinct()
-                if (categoryIds.isEmpty()) {
-                    totals[null] = (totals[null] ?: 0.0) + transaction.amount
-                } else {
-                    val allocation = transaction.amount / categoryIds.size
-                    categoryIds.forEach { id ->
-                        totals[id] = (totals[id] ?: 0.0) + allocation
-                    }
+                val allocation = transaction.amount / categoryIds.size.coerceAtLeast(1)
+                val allocatedCategoryIds = categoryIds.ifEmpty { listOf(null) }
+
+                allocatedCategoryIds.forEach { id ->
+                    totals[id] = (totals[id] ?: 0.0) + allocation
+                    itemsByCategory.getOrPut(id) { mutableListOf() } += CategoryExpenseItem(
+                        transactionId = transaction.id,
+                        title = transaction.title,
+                        amount = allocation,
+                        isSharedAcrossCategories = categoryIds.size > 1,
+                    )
                 }
             }
 
@@ -66,6 +79,7 @@ data class CategoryExpenseReport(
                     title = id?.let { titles[it] } ?: if (id == null) "Sem categoria" else "Categoria",
                     total = amount,
                     percent = amount / total * 100.0,
+                    items = itemsByCategory[id].orEmpty(),
                 )
             }.sortedWith(
                 compareByDescending<CategoryExpenseTotal> { it.total }
