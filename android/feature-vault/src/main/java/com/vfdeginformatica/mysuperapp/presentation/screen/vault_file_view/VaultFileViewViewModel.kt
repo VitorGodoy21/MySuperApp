@@ -5,7 +5,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.vfdeginformatica.mysuperapp.common.Resource
 import com.vfdeginformatica.mysuperapp.domain.model.VaultEntry
+import com.vfdeginformatica.mysuperapp.domain.repository.VaultLockedException
 import com.vfdeginformatica.mysuperapp.domain.repository.VaultRepository
+import com.vfdeginformatica.mysuperapp.domain.repository.VaultSeekableContent
 import com.vfdeginformatica.mysuperapp.domain.use_case.vault.DeleteVaultEntryUseCase
 import com.vfdeginformatica.mysuperapp.domain.use_case.vault.ExportVaultEntryUseCase
 import com.vfdeginformatica.mysuperapp.domain.use_case.vault.GetVaultEntryUseCase
@@ -25,6 +27,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import javax.inject.Inject
 
 @HiltViewModel
@@ -154,6 +157,15 @@ class VaultFileViewViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    /**
+     * Chamado pelo player numa thread dele, a cada abertura ou salto do vídeo. Falha se o cofre
+     * estiver bloqueado ou a conta tiver mudado.
+     */
+    fun openVideo(): VaultSeekableContent {
+        val userId = owner ?: throw VaultLockedException()
+        return runBlocking { repository.openContent(userId, entryId) }
     }
 
     override fun onCleared() {

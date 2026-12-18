@@ -23,8 +23,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.vfdeginformatica.mysuperapp.domain.model.VaultEntry
 import com.vfdeginformatica.mysuperapp.domain.model.VaultPreview
+import com.vfdeginformatica.mysuperapp.domain.repository.VaultSeekableContent
 import com.vfdeginformatica.mysuperapp.presentation.common.VaultImage
 import com.vfdeginformatica.mysuperapp.presentation.common.VaultPdfPages
+import com.vfdeginformatica.mysuperapp.presentation.common.VaultVideoPlayer
 import com.vfdeginformatica.mysuperapp.presentation.common.formatVaultDate
 import com.vfdeginformatica.mysuperapp.presentation.common.formatVaultSize
 import com.vfdeginformatica.mysuperapp.presentation.screen.vault_file_view.contract.VaultFileViewEvent
@@ -34,6 +36,7 @@ import com.vfdeginformatica.mysuperapp.presentation.screen.vault_file_view.contr
 fun VaultFileViewScreen(
     state: VaultFileViewUiState,
     onEvent: (VaultFileViewEvent) -> Unit,
+    openVideo: () -> VaultSeekableContent,
     modifier: Modifier = Modifier,
 ) {
     state.renameDraft?.let { draft ->
@@ -107,6 +110,8 @@ fun VaultFileViewScreen(
                     )
                 }
                 preview is VaultPreview.Pdf -> VaultPdfPages(preview.path, Modifier.fillMaxSize())
+                preview is VaultPreview.Video ->
+                    VaultVideoPlayer(state.entry?.name.orEmpty(), openVideo, Modifier.fillMaxSize())
                 preview is VaultPreview.Unavailable -> Text(
                     text = preview.reason
                         ?: "Este tipo de arquivo não tem visualização no app. Use Exportar para salvar uma cópia fora do cofre.",

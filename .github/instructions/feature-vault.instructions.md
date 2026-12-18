@@ -55,6 +55,14 @@ applyTo: "android/feature-vault/**"
   picker opened by the vault is active (`setExternalFlowActive`).
 - PDF preview needs a real file: `decryptToTemp` writes a plaintext copy to `cacheDir/vault_tmp/`,
   cleared on lock, when the viewer closes and at app start. Images and text stay in memory only.
+- Video (`VaultPreviewKind.VIDEO`: `video/*` or mp4/m4v/mkv/webm/3gp/mov) plays without any
+  plaintext copy: `VaultRepository.openContent` returns a `VaultSeekableContent` backed by Tink's
+  seekable decrypting channel (1 MiB segments decrypted on demand), read by `VaultDataSource`
+  (Media3 `BaseDataSource`) inside `VaultVideoPlayer` (ExoPlayer + `PlayerView`, secure surface).
+  The player is released when the composable leaves (lock, account change, back). An already open
+  content keeps the cipher it holds until closed; new opens need the vault unlocked. Media3 is
+  pinned to 1.10.x: 1.11+ requires Kotlin 2.2 and the project compiles with 2.0.21. The Media3
+  data source and player are not covered by unit tests; only `openContent` is.
 - Export streams the decrypted content straight into the SAF destination (`CreateDocument`); there is
   no `FileProvider` and no "open with another app". Importing never deletes the original.
 

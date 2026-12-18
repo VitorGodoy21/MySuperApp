@@ -289,6 +289,61 @@ class VaultRepositoryTest {
     }
 
     @Test
+    fun `video content is decrypted on demand at any position without a plaintext copy`() = scope.runTest {
+        vault.createUnlocked()
+        val content = ByteArray(3 * 1024 * 1024 + 4321) { (it * 13 + it / 7).toByte() }
+        val video = repository.importFile(
+            "alice", VaultDocumentInfo("Viagem.MP4", "", content.size.toLong()), content.inputStream(),
+        )
+        assertEquals(com.vfdeginformatica.mysuperapp.domain.model.VaultPreviewKind.VIDEO, video.previewKind)
+        assertEquals(
+            com.vfdeginformatica.mysuperapp.domain.model.VaultPreviewKind.VIDEO,
+            VaultEntry("x", VaultEntryType.FILE, "sem-extensao", "video/webm").previewKind,
+        )
+
+        val opened = repository.openContent("alice", video.id)
+        assertEquals(content.size.toLong(), opened.size)
+        // Saltos para frente e para trás, cruzando os segmentos cifrados de 1 MiB.
+        listOf(0, 1_048_570, 3_000_000, 5, content.size - 10, 2_097_152).forEach { start ->
+            val buffer = ByteArray(8192)
+            var filled = 0
+            while (filled < buffer.size) {
+                val read = opened.read(start + filled.toLong(), buffer, filled, buffer.size - filled)
+                if (read < 0) break
+                filled += read
+            }
+            val expected = content.copyOfRange(start, minOf(content.size, start + buffer.size))
+            assertEquals(expected.size, filled)
+            assertArrayEquals(expected, buffer.copyOf(filled))
+        }
+        assertEquals(-1, opened.read(content.size.toLong(), ByteArray(4), 0, 4))
+        assertTrue("nenhuma cópia em claro é criada", vault.tempRoot.listFiles().orEmpty().isEmpty())
+
+        // Uma leitura aberta termina com o que já tinha; novas aberturas exigem o cofre desbloqueado.
+        repository.lock()
+        failsWith<VaultLockedException> { repository.openContent("alice", video.id) }
+        opened.close()
+        try {
+            opened.read(0, ByteArray(4), 0, 4)
+            fail("Leitura depois de fechar deveria falhar")
+        } catch (_: IOException) {
+        }
+
+        repository.unlock("alice")
+        val blob = vault.blobFiles().single()
+        val original = blob.readBytes()
+        blob.writeBytes(original.copyOf().also { it[2_000_000] = (it[2_000_000] + 1).toByte() })
+        val tampered = repository.openContent("alice", video.id)
+        assertEquals(content[10], ByteArray(1).also { tampered.read(10, it, 0, 1) }[0])
+        try {
+            tampered.read(1_999_000, ByteArray(4096), 0, 4096)
+            fail("Trecho alterado deveria ser rejeitado")
+        } catch (_: IOException) {
+        }
+        tampered.close()
+    }
+
+    @Test
     fun `index codec round trips and rejects damaged data`() {
         val entries = listOf(
             VaultStoredEntry(VaultEntry("1", VaultEntryType.FILE, "Ação.pdf", "application/pdf", 10, 1, 2), "b1"),

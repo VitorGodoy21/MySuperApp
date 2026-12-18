@@ -7,6 +7,7 @@ import com.vfdeginformatica.mysuperapp.domain.model.VaultEntry
 import com.vfdeginformatica.mysuperapp.domain.model.VaultStatus
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import java.io.Closeable
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
@@ -50,6 +51,12 @@ interface VaultRepository {
     suspend fun readBytes(userId: String, id: String, maxBytes: Long): ByteArray
     suspend fun export(userId: String, id: String, target: OutputStream)
 
+    /**
+     * Abre o conteúdo decifrado para leitura em qualquer posição (player de vídeo), sem cópia em
+     * claro. Quem chama deve fechar; a leitura continua possível até lá, mesmo se o cofre bloquear.
+     */
+    suspend fun openContent(userId: String, id: String): VaultSeekableContent
+
     /** Cópia em claro na área privada de cache, só para o visualizador de PDF. */
     suspend fun decryptToTemp(userId: String, id: String): File
     fun clearTemp()
@@ -65,6 +72,14 @@ interface VaultRepository {
 
     /** Mantém o cofre aberto enquanto um seletor do sistema aberto por ele está em uso. */
     fun setExternalFlowActive(active: Boolean)
+}
+
+/** Conteúdo decifrado sob demanda. As leituras são bloqueantes e podem vir de qualquer thread. */
+interface VaultSeekableContent : Closeable {
+    val size: Long
+
+    /** @return bytes lidos, ou -1 no fim do conteúdo. Falha com [java.io.IOException] se o conteúdo foi alterado. */
+    fun read(position: Long, buffer: ByteArray, offset: Int, length: Int): Int
 }
 
 interface VaultAuthenticator {

@@ -71,6 +71,6 @@ fun VaultFileViewRoute(
             }
         },
     ) { padding ->
-        VaultFileViewScreen(state, viewModel::onEvent, Modifier.padding(padding))
+        VaultFileViewScreen(state, viewModel::onEvent, viewModel::openVideo, Modifier.padding(padding))
     }
 }

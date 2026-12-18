@@ -98,6 +98,7 @@ class LoadVaultPreviewUseCase @Inject constructor(private val repository: VaultR
     operator fun invoke(userId: String, entry: VaultEntry): Flow<Resource<VaultPreview>> = vaultFlow {
         when (entry.previewKind) {
             VaultPreviewKind.NONE -> VaultPreview.Unavailable(null)
+            VaultPreviewKind.VIDEO -> VaultPreview.Video
             VaultPreviewKind.IMAGE ->
                 if (entry.size > MAX_IMAGE_BYTES) tooLarge()
                 else VaultPreview.Image(repository.readBytes(userId, entry.id, MAX_IMAGE_BYTES))

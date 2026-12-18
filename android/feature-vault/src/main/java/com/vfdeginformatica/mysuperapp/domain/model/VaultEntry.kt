@@ -4,7 +4,7 @@ import java.text.Normalizer
 
 enum class VaultEntryType { FILE, NOTE }
 
-enum class VaultPreviewKind { IMAGE, TEXT, PDF, NONE }
+enum class VaultPreviewKind { IMAGE, TEXT, PDF, VIDEO, NONE }
 
 enum class VaultFilter { ALL, FILES, NOTES }
 
@@ -26,6 +26,7 @@ data class VaultEntry(
                 type == VaultEntryType.NOTE -> VaultPreviewKind.TEXT
                 mime == "application/pdf" || extension == "pdf" -> VaultPreviewKind.PDF
                 mime in IMAGE_MIMES || extension in IMAGE_EXTENSIONS -> VaultPreviewKind.IMAGE
+                mime.startsWith("video/") || extension in VIDEO_EXTENSIONS -> VaultPreviewKind.VIDEO
                 mime.startsWith("text/") || mime in TEXT_MIMES || extension in TEXT_EXTENSIONS -> VaultPreviewKind.TEXT
                 else -> VaultPreviewKind.NONE
             }
@@ -37,6 +38,7 @@ data class VaultEntry(
 
         private val IMAGE_MIMES = setOf("image/jpeg", "image/png", "image/webp", "image/gif", "image/bmp")
         private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif", "bmp")
+        private val VIDEO_EXTENSIONS = setOf("mp4", "m4v", "mkv", "webm", "3gp", "mov")
         private val TEXT_MIMES = setOf("application/json", "application/xml")
         private val TEXT_EXTENSIONS = setOf("txt", "md", "csv", "json", "xml", "log")
 
@@ -80,6 +82,9 @@ sealed interface VaultPreview {
     class Image(val bytes: ByteArray) : VaultPreview
     data class Text(val text: String) : VaultPreview
     data class Pdf(val path: String) : VaultPreview
+
+    /** O vídeo é decifrado aos poucos pelo player; nada é carregado nem gravado aqui. */
+    data object Video : VaultPreview
     data class Unavailable(val reason: String?) : VaultPreview
 }
 

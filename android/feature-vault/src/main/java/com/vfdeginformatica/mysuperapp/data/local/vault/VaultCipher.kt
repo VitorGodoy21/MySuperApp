@@ -3,11 +3,15 @@ package com.vfdeginformatica.mysuperapp.data.local.vault
 import com.google.crypto.tink.subtle.AesGcmHkdfStreaming
 import java.io.InputStream
 import java.io.OutputStream
+import java.nio.channels.SeekableByteChannel
 
 /** Cifra autenticada em streaming; os dados associados amarram o conteúdo à conta e ao item. */
 interface VaultCipher {
     fun encrypting(target: OutputStream, associatedData: ByteArray): OutputStream
     fun decrypting(source: InputStream, associatedData: ByteArray): InputStream
+
+    /** Leitura decifrada com posicionamento livre, segmento a segmento, sem decifrar o conteúdo inteiro. */
+    fun seekableDecrypting(source: SeekableByteChannel, associatedData: ByteArray): SeekableByteChannel
 }
 
 fun interface VaultCipherFactory {
@@ -28,6 +32,9 @@ object TinkVaultCipherFactory : VaultCipherFactory {
 
             override fun decrypting(source: InputStream, associatedData: ByteArray): InputStream =
                 streaming.newDecryptingStream(source, associatedData)
+
+            override fun seekableDecrypting(source: SeekableByteChannel, associatedData: ByteArray): SeekableByteChannel =
+                streaming.newSeekableDecryptingChannel(source, associatedData)
         }
     }
 }

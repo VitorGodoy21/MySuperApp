@@ -13,6 +13,7 @@ import com.vfdeginformatica.mysuperapp.domain.model.VaultEntryType
 import com.vfdeginformatica.mysuperapp.domain.model.VaultStatus
 import com.vfdeginformatica.mysuperapp.domain.repository.VaultKeyInvalidatedException
 import com.vfdeginformatica.mysuperapp.domain.repository.VaultRepository
+import com.vfdeginformatica.mysuperapp.domain.repository.VaultSeekableContent
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -26,6 +27,10 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.nio.channels.SeekableByteChannel
+import java.security.GeneralSecurityException
 import java.security.SecureRandom
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -240,6 +245,51 @@ class VaultRepositoryImpl(
         readBlob(userId, find(userId, id), target)
     }
 
+    override suspend fun openContent(userId: String, id: String): VaultSeekableContent = withContext(io) {
+        requireAccount(userId)
+        val stored = find(userId, id)
+        val cipher = session.cipher(userId)
+        val file = store.blobFile(userId, stored.blobId)
+        if (!file.exists()) error("O conteúdo deste item não foi encontrado")
+        val raw = RandomAccessFile(file, "r")
+        try {
+            val plain = cipher.seekableDecrypting(raw.channel, associatedData(userId, "blob", stored.blobId))
+            SeekableBlob(raw, plain, plain.size())
+        } catch (e: Throwable) {
+            raw.close()
+            throw if (e is IOException || e is GeneralSecurityException) {
+                IllegalStateException("O conteúdo deste item está corrompido ou foi alterado", e)
+            } else {
+                e
+            }
+        }
+    }
+
+    private class SeekableBlob(
+        private val raw: RandomAccessFile,
+        private val plain: SeekableByteChannel,
+        override val size: Long,
+    ) : VaultSeekableContent {
+        @Synchronized
+        override fun read(position: Long, buffer: ByteArray, offset: Int, length: Int): Int {
+            if (length <= 0) return 0
+            if (position >= size) return -1
+            plain.position(position)
+            val target = ByteBuffer.wrap(buffer, offset, length)
+            repeat(MAX_EMPTY_READS) {
+                val read = plain.read(target)
+                if (read != 0) return read
+            }
+            throw IOException("Leitura do conteúdo interrompida")
+        }
+
+        @Synchronized
+        override fun close() {
+            runCatching { plain.close() }
+            raw.close()
+        }
+    }
+
     override suspend fun decryptToTemp(userId: String, id: String): File = withContext(io) {
         requireAccount(userId)
         val stored = find(userId, id)
@@ -395,6 +445,7 @@ class VaultRepositoryImpl(
 
     private companion object {
         const val BUFFER_SIZE = 64 * 1024
+        const val MAX_EMPTY_READS = 100
         const val MAX_MIME_LENGTH = 255
         const val NOT_FOUND = "Item não encontrado"
         const val NO_SPACE = "Espaço insuficiente no aparelho"
