@@ -20,6 +20,7 @@ import com.vfdeginformatica.mysuperapp.presentation.screen.financial.contract.Fi
 import com.vfdeginformatica.mysuperapp.presentation.screen.financial.contract.FinancialEffect
 import com.vfdeginformatica.mysuperapp.presentation.screen.financial.contract.FinancialEvent
 import com.vfdeginformatica.mysuperapp.presentation.screen.financial.contract.FinancialUiState
+import com.vfdeginformatica.mysuperapp.presentation.screen.financial.contract.NatureFilter
 import com.vfdeginformatica.mysuperapp.presentation.screen.financial.contract.PaymentMethodFilter
 import com.vfdeginformatica.mysuperapp.presentation.screen.financial.contract.PendingRecurringAction
 import com.vfdeginformatica.mysuperapp.presentation.screen.financial.contract.TransactionTypeFilter
@@ -185,8 +186,12 @@ class FinancialViewModel @Inject constructor(
                 _uiState.update { it.copy(searchQuery = event.query) }
             }
 
-            FinancialEvent.OnToggleCategoryFilter -> {
-                _uiState.update { it.copy(isCategoryFilterExpanded = !it.isCategoryFilterExpanded) }
+            FinancialEvent.OnFilterSheetOpened -> {
+                _uiState.update { it.copy(isFilterSheetOpen = true) }
+            }
+
+            FinancialEvent.OnFilterSheetDismissed -> {
+                _uiState.update { it.copy(isFilterSheetOpen = false) }
             }
 
             is FinancialEvent.OnTypeFilterChanged -> {
@@ -221,12 +226,12 @@ class FinancialViewModel @Inject constructor(
                 _uiState.update { it.copy(cardFilterId = event.cardId) }
             }
 
-            FinancialEvent.OnRecurringOnlyToggled -> {
-                _uiState.update { it.copy(recurringOnly = !it.recurringOnly) }
+            is FinancialEvent.OnRecurringFilterChanged -> {
+                _uiState.update { it.copy(recurringFilter = event.filter) }
             }
 
-            FinancialEvent.OnInstallmentsOnlyToggled -> {
-                _uiState.update { it.copy(installmentsOnly = !it.installmentsOnly) }
+            is FinancialEvent.OnInstallmentFilterChanged -> {
+                _uiState.update { it.copy(installmentFilter = event.filter) }
             }
 
             is FinancialEvent.OnGroupByChanged -> {
@@ -241,8 +246,8 @@ class FinancialViewModel @Inject constructor(
                         paymentMethodFilter = PaymentMethodFilter.ALL,
                         categoryFilterIds = emptySet(),
                         cardFilterId = null,
-                        recurringOnly = false,
-                        installmentsOnly = false,
+                        recurringFilter = NatureFilter.ALL,
+                        installmentFilter = NatureFilter.ALL,
                         groupBy = FilterGroupBy.NONE
                     )
                 }

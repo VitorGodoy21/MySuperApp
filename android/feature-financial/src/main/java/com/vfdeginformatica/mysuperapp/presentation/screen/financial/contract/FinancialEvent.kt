@@ -29,14 +29,15 @@ sealed interface FinancialEvent {
 
     // Aba Filtros
     data class OnSearchQueryChanged(val query: String) : FinancialEvent
-    data object OnToggleCategoryFilter : FinancialEvent
+    data object OnFilterSheetOpened : FinancialEvent
+    data object OnFilterSheetDismissed : FinancialEvent
     data class OnTypeFilterChanged(val filter: TransactionTypeFilter) : FinancialEvent
     data class OnPaymentMethodFilterChanged(val filter: PaymentMethodFilter) : FinancialEvent
     data class OnCategoryFilterToggled(val categoryId: String) : FinancialEvent
     data object OnCategoryFilterCleared : FinancialEvent
     data class OnCardFilterChanged(val cardId: String?) : FinancialEvent
-    data object OnRecurringOnlyToggled : FinancialEvent
-    data object OnInstallmentsOnlyToggled : FinancialEvent
+    data class OnRecurringFilterChanged(val filter: NatureFilter) : FinancialEvent
+    data class OnInstallmentFilterChanged(val filter: NatureFilter) : FinancialEvent
     data class OnGroupByChanged(val groupBy: FilterGroupBy) : FinancialEvent
     data object OnClearFilters : FinancialEvent
 
@@ -75,6 +76,14 @@ enum class TransactionTypeFilter {
 
 enum class PaymentMethodFilter {
     ALL, CREDIT, DEBIT
+}
+
+/**
+ * Filtro por natureza (recorrentes ou parceladas): mostrar todas, só elas ou ocultá-las.
+ * Em parceladas, [HIDE] oculta apenas as parcelas 2/N em diante.
+ */
+enum class NatureFilter {
+    ALL, ONLY, HIDE
 }
 
 enum class FilterGroupBy {

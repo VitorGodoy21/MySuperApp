@@ -1,6 +1,7 @@
 package com.vfdeginformatica.mysuperapp.presentation.screen.financial
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,44 +12,44 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuAnchorType
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -75,6 +76,7 @@ import com.vfdeginformatica.mysuperapp.presentation.screen.financial.contract.Fi
 import com.vfdeginformatica.mysuperapp.presentation.screen.financial.contract.FinancialEvent
 import com.vfdeginformatica.mysuperapp.presentation.screen.financial.contract.FinancialTab
 import com.vfdeginformatica.mysuperapp.presentation.screen.financial.contract.FinancialUiState
+import com.vfdeginformatica.mysuperapp.presentation.screen.financial.contract.NatureFilter
 import com.vfdeginformatica.mysuperapp.presentation.screen.financial.contract.OTHERS_KEY
 import com.vfdeginformatica.mysuperapp.presentation.screen.financial.contract.PaymentMethodFilter
 import com.vfdeginformatica.mysuperapp.presentation.screen.financial.contract.PendingRecurringAction
@@ -570,300 +572,393 @@ private fun ExpenseByCardCard(uiState: FinancialUiState) {
 // Aba Filtros
 // ---------------------------------------------------------------------------
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FiltersContent(
     uiState: FinancialUiState,
     onEvent: (FinancialEvent) -> Unit
 ) {
-    LazyColumn(
+    // Busca e chips ficam fixos; só os resultados rolam, então a lista ocupa quase a tela toda.
+    Column(
         modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding = PaddingValues(bottom = 96.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        item {
-            OutlinedTextField(
-                value = uiState.searchQuery,
-                onValueChange = { onEvent(FinancialEvent.OnSearchQueryChanged(it)) },
-                label = { Text("Pesquisar por nome ou preço") },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (uiState.searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { onEvent(FinancialEvent.OnSearchQueryChanged("")) }) {
-                            Icon(Icons.Default.Close, contentDescription = "Limpar pesquisa")
-                        }
+        OutlinedTextField(
+            value = uiState.searchQuery,
+            onValueChange = { onEvent(FinancialEvent.OnSearchQueryChanged(it)) },
+            placeholder = { Text("Pesquisar por nome ou preço") },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            trailingIcon = {
+                if (uiState.searchQuery.isNotEmpty()) {
+                    IconButton(onClick = { onEvent(FinancialEvent.OnSearchQueryChanged("")) }) {
+                        Icon(Icons.Default.Close, contentDescription = "Limpar pesquisa")
                     }
-                },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
+                }
+            },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        QuickFilterRow(uiState, onEvent)
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(bottom = 96.dp)
+        ) {
+            item { FilteredTotalsLine(uiState) }
+
+            if (uiState.groupBy != FilterGroupBy.NONE && uiState.groupedTotals.isNotEmpty()) {
+                item { GroupedTotalsCard(uiState) }
+            }
+
+            transactionItems(
+                uiState.filteredTransactions,
+                uiState,
+                onEvent,
+                "Nenhuma transação para os filtros selecionados"
             )
         }
+    }
 
-        item { TypeFilterChips(uiState, onEvent) }
+    if (uiState.isFilterSheetOpen) {
+        FilterSheet(uiState, onEvent)
+    }
+}
 
-        item {
-            FilterLabel("Forma de pagamento")
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                PaymentMethodFilter.entries.forEach { filter ->
-                    FilterChip(
-                        selected = uiState.paymentMethodFilter == filter,
-                        onClick = { onEvent(FinancialEvent.OnPaymentMethodFilterChanged(filter)) },
-                        label = {
-                            Text(
-                                when (filter) {
-                                    PaymentMethodFilter.ALL -> "Todas"
-                                    PaymentMethodFilter.CREDIT -> "Só crédito"
-                                    PaymentMethodFilter.DEBIT -> "Só débito"
-                                }
-                            )
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
+/**
+ * Atalhos dos filtros mais usados e, em seguida, um chip removível para cada outro filtro
+ * ligado. O conjunto completo fica na folha aberta por "Filtros".
+ */
+@Composable
+private fun QuickFilterRow(
+    uiState: FinancialUiState,
+    onEvent: (FinancialEvent) -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        val count = uiState.activeFilterCount
+        FilterChip(
+            selected = count > 0,
+            onClick = { onEvent(FinancialEvent.OnFilterSheetOpened) },
+            label = { Text(if (count > 0) "Filtros ($count)" else "Filtros") },
+            leadingIcon = { Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(18.dp)) }
+        )
+        HideChip("Ocultar recorrentes", uiState.recurringFilter) {
+            onEvent(FinancialEvent.OnRecurringFilterChanged(it))
+        }
+        HideChip("Ocultar parcelas antigas", uiState.installmentFilter) {
+            onEvent(FinancialEvent.OnInstallmentFilterChanged(it))
         }
 
-        item {
+        when (uiState.typeFilter) {
+            TransactionTypeFilter.ALL -> Unit
+            TransactionTypeFilter.INCOME -> ActiveFilterChip("Receitas") {
+                onEvent(FinancialEvent.OnTypeFilterChanged(TransactionTypeFilter.ALL))
+            }
+            TransactionTypeFilter.EXPENSE -> ActiveFilterChip("Despesas") {
+                onEvent(FinancialEvent.OnTypeFilterChanged(TransactionTypeFilter.ALL))
+            }
+        }
+        when (uiState.paymentMethodFilter) {
+            PaymentMethodFilter.ALL -> Unit
+            PaymentMethodFilter.CREDIT -> ActiveFilterChip("Só crédito") {
+                onEvent(FinancialEvent.OnPaymentMethodFilterChanged(PaymentMethodFilter.ALL))
+            }
+            PaymentMethodFilter.DEBIT -> ActiveFilterChip("Só débito") {
+                onEvent(FinancialEvent.OnPaymentMethodFilterChanged(PaymentMethodFilter.ALL))
+            }
+        }
+        if (uiState.recurringFilter == NatureFilter.ONLY) {
+            ActiveFilterChip("Só recorrentes") { onEvent(FinancialEvent.OnRecurringFilterChanged(NatureFilter.ALL)) }
+        }
+        if (uiState.installmentFilter == NatureFilter.ONLY) {
+            ActiveFilterChip("Só parceladas") { onEvent(FinancialEvent.OnInstallmentFilterChanged(NatureFilter.ALL)) }
+        }
+        uiState.cardFilterId?.let { cardId ->
+            val bank = uiState.availableCards.find { it.id == cardId }?.bank ?: "Cartão"
+            ActiveFilterChip(bank) { onEvent(FinancialEvent.OnCardFilterChanged(null)) }
+        }
+        if (uiState.categoryFilterIds.isNotEmpty()) {
+            val label = uiState.categoryFilterIds.singleOrNull()
+                ?.let { id -> uiState.availableCategories.find { it.id == id }?.title }
+                ?: "${uiState.categoryFilterIds.size} categorias"
+            ActiveFilterChip(label) { onEvent(FinancialEvent.OnCategoryFilterCleared) }
+        }
+        when (uiState.groupBy) {
+            FilterGroupBy.NONE -> Unit
+            FilterGroupBy.CATEGORY -> ActiveFilterChip("Agrupado por categoria") {
+                onEvent(FinancialEvent.OnGroupByChanged(FilterGroupBy.NONE))
+            }
+            FilterGroupBy.CARD -> ActiveFilterChip("Agrupado por cartão") {
+                onEvent(FinancialEvent.OnGroupByChanged(FilterGroupBy.NONE))
+            }
+        }
+    }
+}
+
+/** Liga e desliga o "Ocultar" de uma natureza; desligar volta a mostrar todas. */
+@Composable
+private fun HideChip(label: String, filter: NatureFilter, onChange: (NatureFilter) -> Unit) {
+    val hidden = filter == NatureFilter.HIDE
+    FilterChip(
+        selected = hidden,
+        onClick = { onChange(if (hidden) NatureFilter.ALL else NatureFilter.HIDE) },
+        label = { Text(label) },
+        leadingIcon = if (hidden) {
+            { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
+        } else {
+            null
+        }
+    )
+}
+
+/** Filtro ligado na folha; tocar remove. */
+@Composable
+private fun ActiveFilterChip(label: String, onRemove: () -> Unit) {
+    InputChip(
+        selected = true,
+        onClick = onRemove,
+        label = { Text(label) },
+        trailingIcon = {
+            Icon(Icons.Default.Close, contentDescription = "Remover filtro", modifier = Modifier.size(18.dp))
+        }
+    )
+}
+
+@Composable
+private fun FilteredTotalsLine(uiState: FinancialUiState) {
+    val count = uiState.filteredTransactions.size
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = if (count == 1) "1 transação" else "$count transações",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = "Saldo ${formatCurrency(uiState.filteredBalance)}",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = balanceColor(uiState.filteredBalance)
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "Receitas ${formatCurrency(uiState.filteredIncome)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = incomeColor
+            )
+            Text(
+                text = "Despesas ${formatCurrency(uiState.filteredExpense)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = expenseColor
+            )
+        }
+        HorizontalDivider(modifier = Modifier.padding(top = 6.dp))
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Folha com todos os filtros (as alterações valem na hora)
+// ---------------------------------------------------------------------------
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun FilterSheet(
+    uiState: FinancialUiState,
+    onEvent: (FinancialEvent) -> Unit
+) {
+    val dismiss = { onEvent(FinancialEvent.OnFilterSheetDismissed) }
+    ModalBottomSheet(
+        onDismissRequest = dismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 16.dp)
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextButton(
-                    onClick = { onEvent(FinancialEvent.OnToggleCategoryFilter) },
-                    modifier = Modifier
-                        .weight(1f)
-                        .semantics {
-                            stateDescription = if (uiState.isCategoryFilterExpanded) "Expandido" else "Recolhido"
-                        }
-                ) {
-                    Text(
-                        text = if (uiState.categoryFilterIds.isEmpty()) {
-                            "Categorias"
-                        } else {
-                            "Categorias (${uiState.categoryFilterIds.size} selecionadas)"
-                        },
-                        modifier = Modifier.weight(1f),
-                        textAlign = TextAlign.Start
-                    )
-                    Icon(
-                        imageVector = if (uiState.isCategoryFilterExpanded) {
-                            Icons.Default.ExpandLess
-                        } else {
-                            Icons.Default.ExpandMore
-                        },
-                        contentDescription = null
-                    )
-                }
-                if (uiState.categoryFilterIds.isNotEmpty()) {
-                    TextButton(onClick = { onEvent(FinancialEvent.OnCategoryFilterCleared) }) {
-                        Text("Limpar")
-                    }
-                }
-            }
-            if (uiState.isCategoryFilterExpanded && uiState.categoriesForFilter.isEmpty()) {
-                Text(
-                    text = "Nenhuma categoria para o tipo selecionado",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            } else if (uiState.isCategoryFilterExpanded) {
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    uiState.categoriesForFilter.forEach { category ->
-                        val id = category.id ?: return@forEach
-                        FilterChip(
-                            selected = id in uiState.categoryFilterIds,
-                            onClick = { onEvent(FinancialEvent.OnCategoryFilterToggled(id)) },
-                            label = { Text(category.title) }
-                        )
-                    }
-                }
-            }
-        }
-
-        item { CardFilterDropdown(uiState, onEvent) }
-
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChip(
-                    selected = uiState.recurringOnly,
-                    onClick = { onEvent(FinancialEvent.OnRecurringOnlyToggled) },
-                    label = { Text("Só recorrentes") },
-                    modifier = Modifier.weight(1f)
-                )
-                FilterChip(
-                    selected = uiState.installmentsOnly,
-                    onClick = { onEvent(FinancialEvent.OnInstallmentsOnlyToggled) },
-                    label = { Text("Só parceladas") },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-
-        item {
-            FilterLabel("Agrupar por")
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterGroupBy.entries.forEach { groupBy ->
-                    FilterChip(
-                        selected = uiState.groupBy == groupBy,
-                        onClick = { onEvent(FinancialEvent.OnGroupByChanged(groupBy)) },
-                        label = {
-                            Text(
-                                when (groupBy) {
-                                    FilterGroupBy.NONE -> "Nenhum"
-                                    FilterGroupBy.CATEGORY -> "Categoria"
-                                    FilterGroupBy.CARD -> "Cartão"
-                                }
-                            )
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-        }
-
-        if (uiState.hasActiveFilters || uiState.groupBy != FilterGroupBy.NONE) {
-            item {
+                Text("Filtros", style = MaterialTheme.typography.titleLarge)
                 TextButton(
                     onClick = { onEvent(FinancialEvent.OnClearFilters) },
-                    modifier = Modifier.fillMaxWidth()
+                    enabled = uiState.hasActiveFilters || uiState.groupBy != FilterGroupBy.NONE
                 ) {
-                    Text("Limpar filtros")
+                    Text("Limpar")
                 }
             }
+            Column(
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                FilterSection("Tipo") {
+                    SegmentedChoice(
+                        options = listOf(
+                            TransactionTypeFilter.ALL to "Todas",
+                            TransactionTypeFilter.INCOME to "Receitas",
+                            TransactionTypeFilter.EXPENSE to "Despesas"
+                        ),
+                        selected = uiState.typeFilter,
+                        onSelect = { onEvent(FinancialEvent.OnTypeFilterChanged(it)) }
+                    )
+                }
+                FilterSection("Forma de pagamento") {
+                    SegmentedChoice(
+                        options = listOf(
+                            PaymentMethodFilter.ALL to "Todas",
+                            PaymentMethodFilter.CREDIT to "Crédito",
+                            PaymentMethodFilter.DEBIT to "Débito"
+                        ),
+                        selected = uiState.paymentMethodFilter,
+                        onSelect = { onEvent(FinancialEvent.OnPaymentMethodFilterChanged(it)) }
+                    )
+                }
+                FilterSection("Recorrentes") {
+                    SegmentedChoice(
+                        options = natureOptions,
+                        selected = uiState.recurringFilter,
+                        onSelect = { onEvent(FinancialEvent.OnRecurringFilterChanged(it)) }
+                    )
+                }
+                FilterSection("Parceladas", hint = "Ocultar mantém a 1ª parcela das compras feitas no mês") {
+                    SegmentedChoice(
+                        options = natureOptions,
+                        selected = uiState.installmentFilter,
+                        onSelect = { onEvent(FinancialEvent.OnInstallmentFilterChanged(it)) }
+                    )
+                }
+                FilterSection(
+                    title = if (uiState.categoryFilterIds.isEmpty()) {
+                        "Categorias"
+                    } else {
+                        "Categorias (${uiState.categoryFilterIds.size})"
+                    }
+                ) {
+                    if (uiState.categoriesForFilter.isEmpty()) {
+                        Text(
+                            text = "Nenhuma categoria para o tipo selecionado",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            uiState.categoriesForFilter.forEach { category ->
+                                val id = category.id ?: return@forEach
+                                FilterChip(
+                                    selected = id in uiState.categoryFilterIds,
+                                    onClick = { onEvent(FinancialEvent.OnCategoryFilterToggled(id)) },
+                                    label = { Text(category.title) }
+                                )
+                            }
+                        }
+                    }
+                }
+                if (uiState.availableCards.isNotEmpty()) {
+                    FilterSection("Cartão") {
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilterChip(
+                                selected = uiState.cardFilterId == null,
+                                onClick = { onEvent(FinancialEvent.OnCardFilterChanged(null)) },
+                                label = { Text("Todos") }
+                            )
+                            uiState.availableCards.forEach { card ->
+                                FilterChip(
+                                    selected = uiState.cardFilterId == card.id,
+                                    onClick = { onEvent(FinancialEvent.OnCardFilterChanged(card.id)) },
+                                    label = { Text(card.bank) }
+                                )
+                            }
+                        }
+                    }
+                }
+                FilterSection("Agrupar por") {
+                    SegmentedChoice(
+                        options = listOf(
+                            FilterGroupBy.NONE to "Nenhum",
+                            FilterGroupBy.CATEGORY to "Categoria",
+                            FilterGroupBy.CARD to "Cartão"
+                        ),
+                        selected = uiState.groupBy,
+                        onSelect = { onEvent(FinancialEvent.OnGroupByChanged(it)) }
+                    )
+                }
+            }
+            val results = uiState.filteredTransactions.size
+            Button(
+                onClick = dismiss,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 16.dp)
+            ) {
+                Text(if (results == 1) "Ver 1 resultado" else "Ver $results resultados")
+            }
         }
-
-        item { FilteredTotalsCard(uiState) }
-
-        if (uiState.groupBy != FilterGroupBy.NONE && uiState.groupedTotals.isNotEmpty()) {
-            item { GroupedTotalsCard(uiState) }
-        }
-
-        item { HorizontalDivider() }
-
-        transactionItems(
-            uiState.filteredTransactions,
-            uiState,
-            onEvent,
-            "Nenhuma transação para os filtros selecionados"
-        )
     }
 }
 
-@Composable
-private fun FilterLabel(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelLarge,
-        modifier = Modifier.padding(bottom = 4.dp)
-    )
-}
+private val natureOptions = listOf(
+    NatureFilter.ALL to "Todas",
+    NatureFilter.ONLY to "Só",
+    NatureFilter.HIDE to "Ocultar"
+)
 
 @Composable
-private fun TypeFilterChips(
-    uiState: FinancialUiState,
-    onEvent: (FinancialEvent) -> Unit
-) {
-    FilterLabel("Tipo")
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        FilterChip(
-            selected = uiState.typeFilter == TransactionTypeFilter.ALL,
-            onClick = { onEvent(FinancialEvent.OnTypeFilterChanged(TransactionTypeFilter.ALL)) },
-            label = { Text("Todas") },
-            modifier = Modifier.weight(1f)
-        )
-        FilterChip(
-            selected = uiState.typeFilter == TransactionTypeFilter.INCOME,
-            onClick = { onEvent(FinancialEvent.OnTypeFilterChanged(TransactionTypeFilter.INCOME)) },
-            label = { Text("Receitas") },
-            modifier = Modifier.weight(1f)
-        )
-        FilterChip(
-            selected = uiState.typeFilter == TransactionTypeFilter.EXPENSE,
-            onClick = { onEvent(FinancialEvent.OnTypeFilterChanged(TransactionTypeFilter.EXPENSE)) },
-            label = { Text("Despesas") },
-            modifier = Modifier.weight(1f)
-        )
+private fun FilterSection(title: String, hint: String? = null, content: @Composable () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(text = title, style = MaterialTheme.typography.labelLarge)
+        content()
+        if (hint != null) {
+            Text(
+                text = hint,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CardFilterDropdown(
-    uiState: FinancialUiState,
-    onEvent: (FinancialEvent) -> Unit
-) {
-    var expanded by remember { mutableStateOf(false) }
-    val cardLabel = uiState.availableCards.find { it.id == uiState.cardFilterId }?.bank ?: "Todos"
-
-    ExposedDropdownMenuBox(
-        expanded = expanded,
-        onExpandedChange = { expanded = it },
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        OutlinedTextField(
-            value = cardLabel,
-            onValueChange = {},
-            readOnly = true,
-            label = { Text("Cartão") },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-            modifier = Modifier
-                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
-                .fillMaxWidth()
-        )
-        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            DropdownMenuItem(
-                text = { Text("Todos") },
-                onClick = {
-                    onEvent(FinancialEvent.OnCardFilterChanged(null))
-                    expanded = false
-                }
+private fun <T> SegmentedChoice(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit) {
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+        options.forEachIndexed { index, (value, label) ->
+            SegmentedButton(
+                selected = value == selected,
+                onClick = { onSelect(value) },
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+                label = { Text(label, maxLines = 1) }
             )
-            uiState.availableCards.forEach { card ->
-                DropdownMenuItem(
-                    text = { Text(card.bank) },
-                    onClick = {
-                        onEvent(FinancialEvent.OnCardFilterChanged(card.id))
-                        expanded = false
-                    }
-                )
-            }
         }
     }
 }
-
-@Composable
-private fun FilteredTotalsCard(uiState: FinancialUiState) {
-    SectionCard(
-        title = "Resultado",
-        subtitle = "${uiState.filteredTransactions.size} transação(ões)"
-    ) {
-        AmountLine("Receitas", uiState.filteredIncome, incomeColor)
-        AmountLine("Despesas", uiState.filteredExpense, expenseColor)
-        HorizontalDivider()
-        AmountLine(
-            label = "Saldo",
-            value = uiState.filteredBalance,
-            color = balanceColor(uiState.filteredBalance)
-        )
-    }
-}
-
 @Composable
 private fun GroupedTotalsCard(uiState: FinancialUiState) {
     val title = when (uiState.groupBy) {

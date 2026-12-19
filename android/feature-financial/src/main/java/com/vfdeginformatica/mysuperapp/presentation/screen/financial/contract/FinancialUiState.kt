@@ -43,13 +43,13 @@ data class FinancialUiState(
     val isPayingInvoice: Boolean = false,
     // Aba Filtros
     val searchQuery: String = "",
-    val isCategoryFilterExpanded: Boolean = false,
+    val isFilterSheetOpen: Boolean = false,
     val typeFilter: TransactionTypeFilter = TransactionTypeFilter.ALL,
     val paymentMethodFilter: PaymentMethodFilter = PaymentMethodFilter.ALL,
     val categoryFilterIds: Set<String> = emptySet(),
     val cardFilterId: String? = null,
-    val recurringOnly: Boolean = false,
-    val installmentsOnly: Boolean = false,
+    val recurringFilter: NatureFilter = NatureFilter.ALL,
+    val installmentFilter: NatureFilter = NatureFilter.ALL,
     val groupBy: FilterGroupBy = FilterGroupBy.NONE,
     // Transação em edição (dialog)
     val editingTransaction: Transaction? = null,
@@ -190,14 +190,19 @@ data class FinancialUiState(
                 availableCategories.filter { it.transactionType == TransactionType.EXPENSE.name }
         }
 
+    /** Filtros ligados, sem contar a busca; as categorias contam como um só. */
+    val activeFilterCount: Int
+        get() = listOf(
+            typeFilter != TransactionTypeFilter.ALL,
+            paymentMethodFilter != PaymentMethodFilter.ALL,
+            categoryFilterIds.isNotEmpty(),
+            cardFilterId != null,
+            recurringFilter != NatureFilter.ALL,
+            installmentFilter != NatureFilter.ALL
+        ).count { it }
+
     val hasActiveFilters: Boolean
-        get() = searchQuery.isNotBlank() ||
-                typeFilter != TransactionTypeFilter.ALL ||
-                paymentMethodFilter != PaymentMethodFilter.ALL ||
-                categoryFilterIds.isNotEmpty() ||
-                cardFilterId != null ||
-                recurringOnly ||
-                installmentsOnly
+        get() = searchQuery.isNotBlank() || activeFilterCount > 0
 
     /** Transações do mês com todos os filtros da aba Filtros aplicados, mais recentes no topo. */
     val filteredTransactions: List<Transaction>
@@ -225,8 +230,17 @@ data class FinancialUiState(
                 val matchesCategory = categoryFilterIds.isEmpty() ||
                         t.categoryIds.any { it in categoryFilterIds }
                 val matchesCard = cardFilterId == null || t.cardId == cardFilterId
-                val matchesRecurring = !recurringOnly || t.isRecurring
-                val matchesInstallments = !installmentsOnly || t.isInstallment
+                val matchesRecurring = when (recurringFilter) {
+                    NatureFilter.ALL -> true
+                    NatureFilter.ONLY -> t.isRecurring
+                    NatureFilter.HIDE -> !t.isRecurring
+                }
+                // Ocultar tira só as parcelas de compras anteriores; a 1/N é uma compra do mês
+                val matchesInstallments = when (installmentFilter) {
+                    NatureFilter.ALL -> true
+                    NatureFilter.ONLY -> t.isInstallment
+                    NatureFilter.HIDE -> !t.isLaterInstallment
+                }
                 matchesSearch && matchesType && matchesPayment && matchesCategory &&
                         matchesCard && matchesRecurring && matchesInstallments
             }
@@ -268,3 +282,7 @@ const val OTHERS_KEY = "__others__"
 
 private val Transaction.isInstallment: Boolean
     get() = (installments ?: 0) > 1 || installmentGroupId != null
+
+/** Parcela 2/N em diante. Sem número (dado antigo) conta como a primeira. */
+private val Transaction.isLaterInstallment: Boolean
+    get() = isInstallment && (installmentNumber ?: 1) > 1

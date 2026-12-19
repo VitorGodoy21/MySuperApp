@@ -23,7 +23,8 @@ class FinancialUiStateTest {
         installmentGroupId: String? = null,
         categoryIds: List<String> = emptyList(),
         cardId: String = "",
-        invoiceMonth: String? = null
+        invoiceMonth: String? = null,
+        installmentNumber: Int? = null
     ) = Transaction(
         id = id,
         title = id,
@@ -37,7 +38,7 @@ class FinancialUiStateTest {
         status = "pending",
         cardId = cardId,
         installments = installments,
-        installmentNumber = null,
+        installmentNumber = installmentNumber,
         installmentGroupId = installmentGroupId,
         invoiceMonth = invoiceMonth
     )
@@ -58,7 +59,7 @@ class FinancialUiStateTest {
 
     @Test
     fun `month totals ignore filters`() {
-        val state = base.copy(typeFilter = TransactionTypeFilter.INCOME, recurringOnly = true)
+        val state = base.copy(typeFilter = TransactionTypeFilter.INCOME, recurringFilter = NatureFilter.ONLY)
         assertEquals(5000.0, state.totalIncome, 0.001)
         assertEquals(850.0, state.totalExpense, 0.001)
         assertEquals(4500.0, state.balance, 0.001)
@@ -293,14 +294,64 @@ class FinancialUiStateTest {
 
     @Test
     fun `recurring only includes recurring incomes`() {
-        val state = base.copy(recurringOnly = true)
+        val state = base.copy(recurringFilter = NatureFilter.ONLY)
         assertEquals(setOf("salary", "netflix"), state.filteredTransactions.map { it.id }.toSet())
     }
 
     @Test
     fun `installments only`() {
-        val state = base.copy(installmentsOnly = true)
+        val state = base.copy(installmentFilter = NatureFilter.ONLY)
         assertEquals(listOf("tv"), state.filteredTransactions.map { it.id })
+    }
+
+    @Test
+    fun `hiding recurring removes recurring expenses and incomes from list and totals`() {
+        val state = base.copy(recurringFilter = NatureFilter.HIDE)
+        assertEquals(setOf("tv", "market", "cash"), state.filteredTransactions.map { it.id }.toSet())
+        assertEquals(0.0, state.filteredIncome, 0.001)
+        assertEquals(800.0, state.filteredExpense, 0.001)
+        assertTrue(state.hasActiveFilters)
+    }
+
+    @Test
+    fun `hiding installments keeps the first one and purchases without a number`() {
+        val state = base.copy(
+            transactions = sample + listOf(
+                tx("sofa 1/5", 200.0, paymentMethod = "CREDIT", installments = 5, installmentGroupId = "g2", installmentNumber = 1),
+                tx("fridge 4/12", 150.0, paymentMethod = "CREDIT", installments = 12, installmentGroupId = "g3", installmentNumber = 4)
+            ),
+            installmentFilter = NatureFilter.HIDE
+        )
+        val ids = state.filteredTransactions.map { it.id }.toSet()
+        assertTrue("a 1ª parcela é uma compra do mês", "sofa 1/5" in ids)
+        assertTrue("parcela sem número conta como primeira", "tv" in ids)
+        assertFalse("fridge 4/12" in ids)
+        assertEquals(
+            setOf("tv", "sofa 1/5", "fridge 4/12"),
+            state.copy(installmentFilter = NatureFilter.ONLY).filteredTransactions.map { it.id }.toSet()
+        )
+    }
+
+    @Test
+    fun `hiding both leaves only what was added in the month`() {
+        val state = base.copy(
+            transactions = sample + tx("fridge 4/12", 150.0, paymentMethod = "CREDIT", installments = 12, installmentGroupId = "g3", installmentNumber = 4),
+            recurringFilter = NatureFilter.HIDE,
+            installmentFilter = NatureFilter.HIDE
+        )
+        assertEquals(setOf("tv", "market", "cash"), state.filteredTransactions.map { it.id }.toSet())
+    }
+
+    @Test
+    fun `active filter count ignores search and grouping and counts categories once`() {
+        assertEquals(0, base.copy(searchQuery = "x", groupBy = FilterGroupBy.CARD).activeFilterCount)
+        val state = base.copy(
+            typeFilter = TransactionTypeFilter.EXPENSE,
+            categoryFilterIds = setOf("food", "home"),
+            recurringFilter = NatureFilter.HIDE,
+            installmentFilter = NatureFilter.ONLY
+        )
+        assertEquals(4, state.activeFilterCount)
     }
 
     @Test
