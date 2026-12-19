@@ -88,7 +88,10 @@
   `users/{uid}/vault_sync/passwords`, protected by a recovery key that only the user keeps. Files and
   notes are never sent automatically: the user picks which ones go to the same backup
   (`vault_backup_files_screen`; ciphertext in Storage `vault_backup/{uid}/`, encrypted list in
-  `users/{uid}/vault_sync/files`). See `.github/instructions/feature-vault.instructions.md`. Publish
+  `users/{uid}/vault_sync/files`). Files and notes can be organised in nested folders that exist only
+  as metadata in the encrypted index and in the encrypted backup list (storage stays flat, folder
+  names never leave the ciphertext); the backup screen can send or download a whole folder.
+  See `.github/instructions/feature-vault.instructions.md`. Publish
   Firestore and Storage rules, then Hosting, before using the portal switch or the backup.
 
 - The financial dashboard's new-transaction FAB expands into "Gasto" / "Receita" floating actions. Navigate with `Screen.NewTransactionScreen.createRoute(type.name)` (`new_transaction_screen/{transactionType}`); the required argument initializes `NewTransactionViewModel` via `SavedStateHandle`, and the form never allows changing that type. `AppScaffold.floatingActionButtonContent` supports this custom menu while retaining the default FAB on other screens.

@@ -198,7 +198,9 @@ fun MySuperApp(
                     VaultListRoute(
                         onNavigateUp = { navController.navigateUp() },
                         onOpenFile = { navController.navigate(Screen.VaultFileViewScreen.createRoute(it)) },
-                        onOpenNote = { navController.navigate(Screen.VaultNoteDetailScreen.createRoute(it)) },
+                        onOpenNote = { id, folderId ->
+                            navController.navigate(Screen.VaultNoteDetailScreen.createRoute(id, folderId))
+                        },
                         onOpenPasswords = { navController.navigate(Screen.VaultPasswordListScreen.route) },
                         onOpenBackup = { navController.navigate(Screen.VaultPasswordSyncScreen.route) },
                     )
@@ -237,11 +239,18 @@ fun MySuperApp(
                 }
                 composable(
                     route = Screen.VaultNoteDetailScreen.route,
-                    arguments = listOf(navArgument(Screen.VaultNoteDetailScreen.ENTRY_ID) {
-                        type = NavType.StringType
-                        nullable = true
-                        defaultValue = null
-                    }),
+                    arguments = listOf(
+                        navArgument(Screen.VaultNoteDetailScreen.ENTRY_ID) {
+                            type = NavType.StringType
+                            nullable = true
+                            defaultValue = null
+                        },
+                        navArgument(Screen.VaultNoteDetailScreen.FOLDER_ID) {
+                            type = NavType.StringType
+                            nullable = true
+                            defaultValue = null
+                        },
+                    ),
                 ) {
                     VaultNoteDetailRoute(onNavigateUp = { navController.navigateUp() })
                 }

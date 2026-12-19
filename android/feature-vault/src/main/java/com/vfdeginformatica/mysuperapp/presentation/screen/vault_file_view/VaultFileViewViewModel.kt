@@ -11,6 +11,8 @@ import com.vfdeginformatica.mysuperapp.domain.repository.VaultSeekableContent
 import com.vfdeginformatica.mysuperapp.domain.use_case.vault.DeleteVaultEntryUseCase
 import com.vfdeginformatica.mysuperapp.domain.use_case.vault.ExportVaultEntryUseCase
 import com.vfdeginformatica.mysuperapp.domain.use_case.vault.GetVaultEntryUseCase
+import com.vfdeginformatica.mysuperapp.domain.use_case.vault.GetVaultFoldersUseCase
+import com.vfdeginformatica.mysuperapp.domain.use_case.vault.MoveVaultEntryUseCase
 import com.vfdeginformatica.mysuperapp.domain.use_case.vault.LoadVaultPreviewUseCase
 import com.vfdeginformatica.mysuperapp.domain.use_case.vault.RenameVaultEntryUseCase
 import com.vfdeginformatica.mysuperapp.presentation.screen.vault_file_view.contract.VaultFileViewEffect
@@ -39,6 +41,8 @@ class VaultFileViewViewModel @Inject constructor(
     private val exportEntry: ExportVaultEntryUseCase,
     private val renameEntry: RenameVaultEntryUseCase,
     private val deleteEntry: DeleteVaultEntryUseCase,
+    private val getFolders: GetVaultFoldersUseCase,
+    private val moveEntry: MoveVaultEntryUseCase,
 ) : ViewModel() {
 
     companion object {
@@ -87,6 +91,25 @@ class VaultFileViewViewModel @Inject constructor(
             VaultFileViewEvent.DeleteRequested -> state.update { it.copy(showDeleteConfirmation = true) }
             VaultFileViewEvent.DeleteDismissed -> state.update { it.copy(showDeleteConfirmation = false) }
             VaultFileViewEvent.DeleteConfirmed -> delete()
+            VaultFileViewEvent.MoveRequested -> requestMove()
+            is VaultFileViewEvent.MoveTargetPicked -> move(event.folderId)
+            VaultFileViewEvent.MoveDismissed -> state.update { it.copy(moveFolders = null) }
+        }
+    }
+
+    private fun requestMove() {
+        val userId = owner ?: return
+        if (state.value.isWorking) return
+        work(getFolders(userId)) { folders -> state.update { it.copy(moveFolders = folders) } }
+    }
+
+    private fun move(folderId: String?) {
+        val userId = owner ?: return
+        if (state.value.isWorking) return
+        state.update { it.copy(moveFolders = null) }
+        work(moveEntry(userId, entryId, folderId)) { moved ->
+            state.update { it.copy(entry = moved) }
+            effects.send(VaultFileViewEffect.ShowMessage("Item movido"))
         }
     }
 

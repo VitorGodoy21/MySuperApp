@@ -65,11 +65,15 @@ sealed class Screen(val route: String) {
         const val ENTRY_ID = "entryId"
         fun createRoute(entryId: String): String = "vault_file_view_screen/$entryId"
     }
-    object VaultNoteDetailScreen : Screen("vault_note_detail_screen?entryId={entryId}") {
+    object VaultNoteDetailScreen : Screen("vault_note_detail_screen?entryId={entryId}&folderId={folderId}") {
         const val ENTRY_ID = "entryId"
-        // Sem entryId a tela abre em modo "nova nota"
-        fun createRoute(entryId: String? = null): String =
-            if (entryId.isNullOrBlank()) "vault_note_detail_screen" else "vault_note_detail_screen?entryId=$entryId"
+        const val FOLDER_ID = "folderId"
+        // Sem entryId a tela abre em modo "nova nota"; folderId é a pasta em que a nota nova é criada
+        fun createRoute(entryId: String? = null, folderId: String? = null): String = when {
+            !entryId.isNullOrBlank() -> "vault_note_detail_screen?entryId=$entryId"
+            !folderId.isNullOrBlank() -> "vault_note_detail_screen?folderId=$folderId"
+            else -> "vault_note_detail_screen"
+        }
     }
     object VaultPasswordListScreen : Screen("vault_password_list_screen")
     object VaultPasswordDetailScreen : Screen("vault_password_detail_screen?entryId={entryId}") {

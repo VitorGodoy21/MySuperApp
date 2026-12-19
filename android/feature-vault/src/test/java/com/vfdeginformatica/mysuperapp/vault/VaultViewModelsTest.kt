@@ -16,6 +16,12 @@ import com.vfdeginformatica.mysuperapp.domain.use_case.vault.LoadVaultPreviewUse
 import com.vfdeginformatica.mysuperapp.domain.use_case.vault.OpenVaultUseCase
 import com.vfdeginformatica.mysuperapp.domain.use_case.vault.RenameVaultEntryUseCase
 import com.vfdeginformatica.mysuperapp.domain.use_case.vault.SaveVaultNoteUseCase
+import com.vfdeginformatica.mysuperapp.domain.use_case.vault.CreateVaultFolderUseCase
+import com.vfdeginformatica.mysuperapp.domain.use_case.vault.DeleteVaultFolderUseCase
+import com.vfdeginformatica.mysuperapp.domain.use_case.vault.GetVaultFoldersUseCase
+import com.vfdeginformatica.mysuperapp.domain.use_case.vault.MoveVaultEntryUseCase
+import com.vfdeginformatica.mysuperapp.domain.use_case.vault.MoveVaultFolderUseCase
+import com.vfdeginformatica.mysuperapp.domain.use_case.vault.RenameVaultFolderUseCase
 import com.vfdeginformatica.mysuperapp.domain.use_case.vault.WipeVaultUseCase
 import com.vfdeginformatica.mysuperapp.presentation.screen.vault_file_view.VaultFileViewViewModel
 import com.vfdeginformatica.mysuperapp.presentation.screen.vault_file_view.contract.VaultFileViewEffect
@@ -64,17 +70,21 @@ class VaultViewModelsTest {
     private fun list() = VaultListViewModel(
         repository, openVault, WipeVaultUseCase(repository), GetVaultEntriesUseCase(repository),
         ImportVaultFilesUseCase(repository, vault.documents),
+        CreateVaultFolderUseCase(repository), RenameVaultFolderUseCase(repository), MoveVaultFolderUseCase(repository),
+        DeleteVaultFolderUseCase(repository), MoveVaultEntryUseCase(repository),
     )
 
     private fun viewer(id: String) = VaultFileViewViewModel(
         SavedStateHandle(mapOf("entryId" to id)), repository, GetVaultEntryUseCase(repository),
         LoadVaultPreviewUseCase(repository), ExportVaultEntryUseCase(repository, vault.documents),
         RenameVaultEntryUseCase(repository), DeleteVaultEntryUseCase(repository),
+        GetVaultFoldersUseCase(repository), MoveVaultEntryUseCase(repository),
     )
 
-    private fun editor(id: String? = null) = VaultNoteDetailViewModel(
-        SavedStateHandle(mapOf("entryId" to id)), repository, GetVaultNoteUseCase(repository),
+    private fun editor(id: String? = null, folderId: String? = null) = VaultNoteDetailViewModel(
+        SavedStateHandle(mapOf("entryId" to id, "folderId" to folderId)), repository, GetVaultNoteUseCase(repository),
         SaveVaultNoteUseCase(repository), DeleteVaultEntryUseCase(repository), openVault,
+        GetVaultFoldersUseCase(repository), MoveVaultEntryUseCase(repository),
     )
 
     private fun <T> TestScope.collect(flow: Flow<T>): List<T> {

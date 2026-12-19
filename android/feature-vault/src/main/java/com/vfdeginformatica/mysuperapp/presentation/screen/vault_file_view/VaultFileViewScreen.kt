@@ -23,6 +23,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.vfdeginformatica.mysuperapp.domain.model.VaultEntry
 import com.vfdeginformatica.mysuperapp.domain.model.VaultPreview
+import com.vfdeginformatica.mysuperapp.domain.model.VaultTree
+import com.vfdeginformatica.mysuperapp.presentation.common.VaultFolderPickerDialog
 import com.vfdeginformatica.mysuperapp.domain.repository.VaultSeekableContent
 import com.vfdeginformatica.mysuperapp.presentation.common.VaultImage
 import com.vfdeginformatica.mysuperapp.presentation.common.VaultPdfPages
@@ -70,6 +72,17 @@ fun VaultFileViewScreen(
                 }
             },
             dismissButton = { TextButton(onClick = { onEvent(VaultFileViewEvent.DeleteDismissed) }) { Text("Cancelar") } },
+        )
+    }
+
+    state.moveFolders?.let { folders ->
+        VaultFolderPickerDialog(
+            title = "Mover para",
+            tree = VaultTree(folders),
+            currentId = state.entry?.folderId,
+            blockedIds = emptySet(),
+            onPick = { onEvent(VaultFileViewEvent.MoveTargetPicked(it)) },
+            onDismiss = { onEvent(VaultFileViewEvent.MoveDismissed) },
         )
     }
 

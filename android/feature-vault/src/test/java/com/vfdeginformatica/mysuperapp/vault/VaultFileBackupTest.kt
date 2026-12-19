@@ -11,6 +11,7 @@ import com.vfdeginformatica.mysuperapp.domain.use_case.vault.GetVaultBackupItems
 import com.vfdeginformatica.mysuperapp.domain.use_case.vault.GetVaultSyncStatusUseCase
 import com.vfdeginformatica.mysuperapp.domain.use_case.vault.RemoveVaultBackupItemUseCase
 import com.vfdeginformatica.mysuperapp.domain.use_case.vault.TransferVaultBackupItemUseCase
+import com.vfdeginformatica.mysuperapp.domain.use_case.vault.TransferVaultFolderUseCase
 import com.vfdeginformatica.mysuperapp.domain.model.VaultRecoveryKey
 import com.vfdeginformatica.mysuperapp.presentation.screen.vault_backup_files.VaultBackupFilesViewModel
 import com.vfdeginformatica.mysuperapp.presentation.screen.vault_backup_files.contract.VaultBackupFilesEffect
@@ -57,7 +58,7 @@ class VaultFileBackupTest {
     private suspend fun VaultFixture.importText(name: String, content: String) =
         repository.importFile("alice", VaultDocumentInfo(name, "text/plain", null), content.byteInputStream())
 
-    private suspend fun VaultFixture.states() = files.items("alice").associate { it.entry.name to it.state }
+    private suspend fun VaultFixture.states() = files.items("alice").items.associate { it.entry.name to it.state }
 
     private suspend inline fun <reified T : Throwable> failsWith(block: () -> Unit): T {
         try {
@@ -113,8 +114,10 @@ class VaultFileBackupTest {
             deviceA.repository.readBytes("alice", file.id, 1 shl 20),
             deviceB.repository.readBytes("alice", file.id, 1 shl 20),
         )
-        failsWith<IllegalStateException> { deviceB.files.restore("alice", file.id) }
+        // Baixar de novo o que já está aqui não duplica conteúdo.
+        deviceB.files.restore("alice", file.id)
         assertEquals(1, deviceB.blobFiles().size)
+        assertEquals(1, deviceB.repository.list("alice").size)
     }
 
     @Test
@@ -141,7 +144,7 @@ class VaultFileBackupTest {
 
         deviceB.files.restore("alice", note.id)
         assertEquals("versão 2", String(deviceB.repository.readBytes("alice", note.id, 1024)))
-        assertEquals("foto renomeada.txt", deviceB.files.items("alice").first { it.entry.id == file.id }.entry.name)
+        assertEquals("foto renomeada.txt", deviceB.files.items("alice").items.first { it.entry.id == file.id }.entry.name)
     }
 
     @Test
@@ -258,7 +261,8 @@ class VaultFileBackupTest {
         deviceA.repository.saveNote("alice", null, "Nota local", "fica aqui")
         val vm = VaultBackupFilesViewModel(
             deviceA.repository, GetVaultBackupItemsUseCase(deviceA.files),
-            TransferVaultBackupItemUseCase(deviceA.files), RemoveVaultBackupItemUseCase(deviceA.files),
+            TransferVaultBackupItemUseCase(deviceA.files), TransferVaultFolderUseCase(deviceA.files),
+            RemoveVaultBackupItemUseCase(deviceA.files),
         )
         val effects = mutableListOf<VaultBackupFilesEffect>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.effect.toList(effects) }

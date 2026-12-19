@@ -34,7 +34,10 @@ import androidx.compose.ui.unit.dp
 import com.vfdeginformatica.mysuperapp.domain.model.VaultEntryType
 import com.vfdeginformatica.mysuperapp.domain.repository.VaultBackupItem
 import com.vfdeginformatica.mysuperapp.domain.repository.VaultBackupState
+import com.vfdeginformatica.mysuperapp.presentation.common.VaultBreadcrumb
+import com.vfdeginformatica.mysuperapp.presentation.common.VaultFolderRow
 import com.vfdeginformatica.mysuperapp.presentation.common.formatVaultSize
+import com.vfdeginformatica.mysuperapp.presentation.common.vaultCountLabel
 import com.vfdeginformatica.mysuperapp.presentation.screen.vault_backup_files.contract.VaultBackupFilesEvent
 import com.vfdeginformatica.mysuperapp.presentation.screen.vault_backup_files.contract.VaultBackupFilesUiState
 import com.vfdeginformatica.mysuperapp.presentation.screen.vault_backup_files.contract.VaultTransfer
@@ -67,6 +70,30 @@ fun VaultBackupFilesScreen(
             dismissButton = { TextButton(onClick = { onEvent(VaultBackupFilesEvent.RemoveDismissed) }) { Text("Cancelar") } },
         )
     }
+    state.pendingBatch?.let { batch ->
+        val where = batch.folderName?.let { "da pasta \"$it\" e das subpastas" } ?: "do cofre inteiro"
+        val count = vaultCountLabel(batch.entries.size, "item", "itens")
+        AlertDialog(
+            onDismissRequest = { onEvent(VaultBackupFilesEvent.BatchDismissed) },
+            title = { Text(if (batch.isDownload) "Baixar da nuvem?" else "Enviar para a nuvem?") },
+            text = {
+                Text(
+                    if (batch.isDownload) {
+                        "$count $where (${formatVaultSize(batch.bytes)}) que só existem na nuvem serão baixados para este aparelho."
+                    } else {
+                        "$count $where (${formatVaultSize(batch.bytes)}) serão enviados agora. " +
+                            "O que você guardar nesta pasta depois não é enviado sozinho."
+                    },
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { onEvent(VaultBackupFilesEvent.BatchConfirmed) }) {
+                    Text(if (batch.isDownload) "Baixar" else "Enviar")
+                }
+            },
+            dismissButton = { TextButton(onClick = { onEvent(VaultBackupFilesEvent.BatchDismissed) }) { Text("Cancelar") } },
+        )
+    }
 
     Box(modifier.fillMaxSize()) {
         when {
@@ -92,7 +119,7 @@ fun VaultBackupFilesScreen(
                             style = MaterialTheme.typography.bodyMedium,
                         )
                         Text(
-                            "${state.inCloudCount} na nuvem • ${state.onDevice.size} neste aparelho",
+                            "${state.inCloudCount} na nuvem • ${state.onDeviceCount} neste aparelho",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -102,15 +129,66 @@ fun VaultBackupFilesScreen(
                 state.transfer?.let { transfer ->
                     item(key = "transfer") { TransferCard(transfer) { onEvent(VaultBackupFilesEvent.CancelTransfer) } }
                 }
+                item(key = "path") { VaultBreadcrumb(state.path, { onEvent(VaultBackupFilesEvent.OpenFolder(it)) }) }
+                item(key = "folder-actions") { FolderActions(state, onEvent) }
+                val folders = state.visibleFolders
+                if (folders.isNotEmpty()) {
+                    item(key = "folders-title") { SectionTitle("Pastas") }
+                    items(folders, key = { "folder:" + it.id }) { folder ->
+                        val summary = state.summary(folder.id)
+                        VaultFolderRow(
+                            name = folder.name,
+                            summary = if (summary.total == 0) "Vazia" else "${summary.inCloud} de ${summary.total} na nuvem",
+                            onOpen = { onEvent(VaultBackupFilesEvent.OpenFolder(folder.id)) },
+                            actionsEnabled = !state.isBusy,
+                            actions = listOfNotNull(
+                                ("Enviar pasta (${summary.toSend})" to { onEvent(VaultBackupFilesEvent.SendFolderRequested(folder.id)) })
+                                    .takeIf { summary.toSend > 0 },
+                                ("Baixar pasta (${summary.toDownload})" to { onEvent(VaultBackupFilesEvent.DownloadFolderRequested(folder.id)) })
+                                    .takeIf { summary.toDownload > 0 },
+                            ),
+                        )
+                    }
+                }
                 item(key = "device-title") { SectionTitle("Neste aparelho") }
                 if (state.onDevice.isEmpty()) {
-                    item(key = "device-empty") { EmptyText("O cofre deste aparelho não tem arquivos nem notas.") }
+                    item(key = "device-empty") {
+                        EmptyText(
+                            when {
+                                state.currentFolderId != null -> "Esta pasta não tem arquivos nem notas neste aparelho."
+                                folders.isNotEmpty() -> "Não há arquivos nem notas fora das pastas."
+                                else -> "O cofre deste aparelho não tem arquivos nem notas."
+                            },
+                        )
+                    }
                 }
                 items(state.onDevice, key = { "device:" + it.entry.id }) { item -> ItemCard(item, state.isBusy, onEvent) }
                 if (state.cloudOnly.isNotEmpty()) {
                     item(key = "cloud-title") { SectionTitle("Somente na nuvem") }
                     items(state.cloudOnly, key = { "cloud:" + it.entry.id }) { item -> ItemCard(item, state.isBusy, onEvent) }
                 }
+            }
+        }
+    }
+}
+
+/** Ações sobre tudo o que há na pasta aberta e nas subpastas (na raiz, o cofre inteiro). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FolderActions(state: VaultBackupFilesUiState, onEvent: (VaultBackupFilesEvent) -> Unit) {
+    val folderId = state.currentFolderId
+    val summary = state.summary(folderId)
+    if (summary.toSend == 0 && summary.toDownload == 0) return
+    val scope = if (folderId == null) "tudo" else "esta pasta"
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (summary.toSend > 0) {
+            OutlinedButton(onClick = { onEvent(VaultBackupFilesEvent.SendFolderRequested(folderId)) }, enabled = !state.isBusy) {
+                Text("Enviar $scope (${summary.toSend})")
+            }
+        }
+        if (summary.toDownload > 0) {
+            OutlinedButton(onClick = { onEvent(VaultBackupFilesEvent.DownloadFolderRequested(folderId)) }, enabled = !state.isBusy) {
+                Text("Baixar $scope (${summary.toDownload})")
             }
         }
     }
@@ -130,7 +208,11 @@ private fun EmptyText(text: String) {
 private fun TransferCard(transfer: VaultTransfer, onCancel: () -> Unit) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(if (transfer.isDownload) "Baixando da nuvem" else "Enviando para a nuvem", style = MaterialTheme.typography.titleSmall)
+            val action = if (transfer.isDownload) "Baixando da nuvem" else "Enviando para a nuvem"
+            Text(
+                if (transfer.count > 1) "$action: ${transfer.index} de ${transfer.count}" else action,
+                style = MaterialTheme.typography.titleSmall,
+            )
             Text(transfer.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
             if (transfer.total > 0) {
                 LinearProgressIndicator(
@@ -169,7 +251,7 @@ private fun ItemCard(item: VaultBackupItem, isBusy: Boolean, onEvent: (VaultBack
                         text = formatVaultSize(entry.size) + " • " + when (item.state) {
                             VaultBackupState.LOCAL_ONLY -> "Só neste aparelho"
                             VaultBackupState.BACKED_UP -> "Na nuvem"
-                            VaultBackupState.OUTDATED -> "Na nuvem, versão anterior"
+                            VaultBackupState.OUTDATED -> "Na nuvem, versão ou pasta anterior"
                             VaultBackupState.CLOUD_NEWER -> "Na nuvem há uma versão mais nova"
                             VaultBackupState.CLOUD_ONLY -> "Só na nuvem"
                         },

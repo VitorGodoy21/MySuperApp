@@ -3,6 +3,7 @@ package com.vfdeginformatica.mysuperapp.presentation.screen.vault_note_detail
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,6 +51,10 @@ fun VaultNoteDetailRoute(
         snackBarHostState = snackBarHost,
         toolbarActions = {
             if (state.id != null && !state.isLocked) {
+                IconButton(
+                    onClick = { viewModel.onEvent(VaultNoteDetailEvent.MoveRequested) },
+                    enabled = !state.isSaving,
+                ) { Icon(Icons.AutoMirrored.Filled.DriveFileMove, contentDescription = "Mover para outra pasta") }
                 IconButton(
                     onClick = { viewModel.onEvent(VaultNoteDetailEvent.DeleteRequested) },
                     enabled = !state.isSaving,

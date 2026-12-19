@@ -51,10 +51,17 @@ import androidx.compose.ui.unit.dp
 import com.vfdeginformatica.mysuperapp.domain.model.VaultEntry
 import com.vfdeginformatica.mysuperapp.domain.model.VaultEntryType
 import com.vfdeginformatica.mysuperapp.domain.model.VaultFilter
+import com.vfdeginformatica.mysuperapp.domain.model.VaultFolder
 import com.vfdeginformatica.mysuperapp.domain.model.VaultImportProgress
 import com.vfdeginformatica.mysuperapp.domain.model.VaultStatus
+import com.vfdeginformatica.mysuperapp.presentation.common.VaultBreadcrumb
+import com.vfdeginformatica.mysuperapp.presentation.common.VaultFolderPickerDialog
+import com.vfdeginformatica.mysuperapp.presentation.common.VaultFolderRow
+import com.vfdeginformatica.mysuperapp.presentation.common.VaultRowMenu
 import com.vfdeginformatica.mysuperapp.presentation.common.formatVaultDate
 import com.vfdeginformatica.mysuperapp.presentation.common.formatVaultSize
+import com.vfdeginformatica.mysuperapp.presentation.common.vaultCountLabel
+import com.vfdeginformatica.mysuperapp.presentation.screen.vault_list.contract.VaultFolderDialog
 import com.vfdeginformatica.mysuperapp.presentation.screen.vault_list.contract.VaultListEvent
 import com.vfdeginformatica.mysuperapp.presentation.screen.vault_list.contract.VaultListUiState
 
@@ -83,6 +90,8 @@ fun VaultListScreen(
             dismissButton = { TextButton(onClick = { onEvent(VaultListEvent.WipeDismissed) }) { Text("Cancelar") } },
         )
     }
+
+    state.dialog?.let { FolderDialog(it, state, onEvent) }
 
     Box(modifier.fillMaxSize()) {
         when (state.status) {
@@ -215,6 +224,7 @@ private fun VaultContent(
     onOpenBackup: () -> Unit,
 ) {
     val entries = state.visibleEntries
+    val folders = state.visibleFolders
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -253,6 +263,16 @@ private fun VaultContent(
                     }
             }
         }
+        if (!state.isSearching) {
+            item(key = "path") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    VaultBreadcrumb(state.path, { onEvent(VaultListEvent.OpenFolder(it)) }, Modifier.weight(1f))
+                    TextButton(onClick = { onEvent(VaultListEvent.NewFolderRequested) }, enabled = !state.isWorking) {
+                        Text("Nova pasta")
+                    }
+                }
+            }
+        }
         state.error?.let { error ->
             item(key = "error") {
                 Column {
@@ -261,13 +281,16 @@ private fun VaultContent(
                 }
             }
         }
-        if (entries.isEmpty() && state.error == null && !state.isLoading) {
+        if (entries.isEmpty() && folders.isEmpty() && state.error == null && !state.isLoading) {
             item(key = "empty") {
                 Text(
-                    text = if (state.entries.isEmpty()) {
-                        "O cofre está vazio. Use os botões no topo para guardar um arquivo ou criar uma nota."
-                    } else {
-                        "Nenhum item encontrado."
+                    text = when {
+                        state.isSearching -> "Nenhum item encontrado."
+                        state.entries.isEmpty() && state.folders.isEmpty() ->
+                            "O cofre está vazio. Use os botões no topo para guardar um arquivo ou criar uma nota."
+                        state.currentFolderId != null && state.filter == VaultFilter.ALL ->
+                            "Esta pasta está vazia. O que você guardar ou criar agora fica aqui."
+                        else -> "Nenhum item encontrado."
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -275,7 +298,18 @@ private fun VaultContent(
                 )
             }
         }
-        items(entries, key = { it.id }) { entry -> EntryRow(entry) { onOpenEntry(entry) } }
+        items(folders, key = { "folder:" + it.id }) { folder ->
+            FolderItem(folder, state, onEvent)
+        }
+        items(entries, key = { it.id }) { entry ->
+            EntryRow(
+                entry = entry,
+                location = if (state.isSearching) state.tree.pathLabel(entry.folderId).ifEmpty { null } else null,
+                actionsEnabled = !state.isWorking,
+                onMove = { onEvent(VaultListEvent.MoveEntryRequested(entry.id)) },
+                onClick = { onOpenEntry(entry) },
+            )
+        }
         item(key = "wipe") {
             TextButton(onClick = { onEvent(VaultListEvent.WipeRequested) }, modifier = Modifier.padding(top = 16.dp)) {
                 Text("Apagar cofre", color = MaterialTheme.colorScheme.error)
@@ -285,6 +319,99 @@ private fun VaultContent(
     if (state.isLoading && state.entries.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
     }
+}
+
+@Composable
+private fun FolderItem(folder: VaultFolder, state: VaultListUiState, onEvent: (VaultListEvent) -> Unit) {
+    val count = vaultCountLabel(state.childCount(folder.id), "item", "itens")
+    val location = if (state.isSearching) state.tree.pathLabel(folder.parentId) else ""
+    VaultFolderRow(
+        name = folder.name,
+        summary = if (location.isEmpty()) count else "$count • em $location",
+        onOpen = { onEvent(VaultListEvent.OpenFolder(folder.id)) },
+        actionsEnabled = !state.isWorking,
+        actions = listOf(
+            "Renomear" to { onEvent(VaultListEvent.RenameFolderRequested(folder.id)) },
+            "Mover para…" to { onEvent(VaultListEvent.MoveFolderRequested(folder.id)) },
+            "Apagar" to { onEvent(VaultListEvent.DeleteFolderRequested(folder.id)) },
+        ),
+    )
+}
+
+@Composable
+private fun FolderDialog(dialog: VaultFolderDialog, state: VaultListUiState, onEvent: (VaultListEvent) -> Unit) {
+    val dismiss = { onEvent(VaultListEvent.DialogDismissed) }
+    when (dialog) {
+        is VaultFolderDialog.Create -> FolderNameDialog("Nova pasta", "Criar", dialog.name, onEvent)
+        is VaultFolderDialog.Rename -> FolderNameDialog("Renomear pasta", "Salvar", dialog.name, onEvent)
+        is VaultFolderDialog.Move -> VaultFolderPickerDialog(
+            title = "Mover \"${dialog.name}\" para",
+            tree = state.tree,
+            currentId = dialog.currentId,
+            blockedIds = dialog.blockedIds,
+            onPick = { onEvent(VaultListEvent.MoveTargetPicked(it)) },
+            onDismiss = dismiss,
+        )
+        is VaultFolderDialog.Delete -> {
+            val isEmpty = dialog.itemCount == 0 && dialog.folderCount == 0
+            val destination = state.tree[dialog.folder.parentId]?.let { "a pasta \"${it.name}\"" } ?: "a raiz do cofre"
+            val contents = listOfNotNull(
+                vaultCountLabel(dialog.itemCount, "item", "itens").takeIf { dialog.itemCount > 0 },
+                vaultCountLabel(dialog.folderCount, "subpasta", "subpastas").takeIf { dialog.folderCount > 0 },
+            ).joinToString(" e ")
+            AlertDialog(
+                onDismissRequest = dismiss,
+                title = { Text("Apagar a pasta \"${dialog.folder.name}\"?") },
+                text = {
+                    Text(
+                        if (isEmpty) {
+                            "A pasta está vazia."
+                        } else {
+                            "Ela contém $contents.\n\n" +
+                                "Apagar só a pasta: o conteúdo sobe para $destination.\n\n" +
+                                "Apagar pasta e conteúdo: tudo é apagado deste aparelho e não pode ser recuperado aqui. " +
+                                "O que já foi enviado ao backup continua na nuvem."
+                        },
+                    )
+                },
+                confirmButton = {
+                    Column(horizontalAlignment = Alignment.End) {
+                        TextButton(onClick = { onEvent(VaultListEvent.DeleteFolderConfirmed(deleteItems = false)) }) {
+                            Text(if (isEmpty) "Apagar" else "Apagar só a pasta")
+                        }
+                        if (!isEmpty) {
+                            TextButton(onClick = { onEvent(VaultListEvent.DeleteFolderConfirmed(deleteItems = true)) }) {
+                                Text("Apagar pasta e conteúdo", color = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                        TextButton(onClick = dismiss) { Text("Cancelar") }
+                    }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun FolderNameDialog(title: String, confirmLabel: String, name: String, onEvent: (VaultListEvent) -> Unit) {
+    AlertDialog(
+        onDismissRequest = { onEvent(VaultListEvent.DialogDismissed) },
+        title = { Text(title) },
+        text = {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { onEvent(VaultListEvent.FolderNameChanged(it)) },
+                label = { Text("Nome da pasta") },
+                singleLine = true,
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = { onEvent(VaultListEvent.FolderNameConfirmed) }, enabled = name.isNotBlank()) {
+                Text(confirmLabel)
+            }
+        },
+        dismissButton = { TextButton(onClick = { onEvent(VaultListEvent.DialogDismissed) }) { Text("Cancelar") } },
+    )
 }
 
 @Composable
@@ -330,14 +457,14 @@ private fun ImportCard(progress: VaultImportProgress, onCancel: () -> Unit) {
 }
 
 @Composable
-private fun EntryRow(entry: VaultEntry, onClick: () -> Unit) {
+private fun EntryRow(entry: VaultEntry, location: String?, actionsEnabled: Boolean, onMove: () -> Unit, onClick: () -> Unit) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -347,14 +474,28 @@ private fun EntryRow(entry: VaultEntry, onClick: () -> Unit) {
                 contentDescription = if (entry.type == VaultEntryType.NOTE) "Nota" else "Arquivo",
                 tint = MaterialTheme.colorScheme.primary,
             )
-            Column(Modifier.weight(1f)) {
+            Column(
+                Modifier
+                    .weight(1f)
+                    .padding(vertical = 8.dp),
+            ) {
                 Text(entry.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     text = "${formatVaultSize(entry.size)} • ${formatVaultDate(entry.updatedAt)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                if (location != null) {
+                    Text(
+                        text = "em $location",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
+            VaultRowMenu("Ações de ${entry.name}", actionsEnabled, listOf("Mover para…" to onMove))
         }
     }
 }

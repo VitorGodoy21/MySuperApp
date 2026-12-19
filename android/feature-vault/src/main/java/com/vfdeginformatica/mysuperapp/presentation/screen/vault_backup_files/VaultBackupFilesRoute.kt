@@ -1,5 +1,6 @@
 package com.vfdeginformatica.mysuperapp.presentation.screen.vault_backup_files
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
@@ -12,6 +13,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.vfdeginformatica.mysuperapp.presentation.common.VaultSecureWindow
 import com.vfdeginformatica.mysuperapp.presentation.components.toolbar.AppScaffold
 import com.vfdeginformatica.mysuperapp.presentation.screen.vault_backup_files.contract.VaultBackupFilesEffect
+import com.vfdeginformatica.mysuperapp.presentation.screen.vault_backup_files.contract.VaultBackupFilesEvent
 import kotlinx.coroutines.launch
 
 @Composable
@@ -32,10 +34,14 @@ fun VaultBackupFilesRoute(
         }
     }
 
+    // Dentro de uma pasta, Voltar sobe um nível em vez de sair da tela.
+    val insideFolder = state.currentFolderId != null
+    BackHandler(enabled = insideFolder) { viewModel.onEvent(VaultBackupFilesEvent.CloseFolder) }
+
     AppScaffold(
         title = "Arquivos e notas na nuvem",
         canNavigateUp = true,
-        onNavigateUp = onNavigateUp,
+        onNavigateUp = { if (insideFolder) viewModel.onEvent(VaultBackupFilesEvent.CloseFolder) else onNavigateUp() },
         snackBarHostState = snackBarHost,
     ) { padding ->
         VaultBackupFilesScreen(state, viewModel::onEvent, Modifier.padding(padding))

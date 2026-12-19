@@ -1,5 +1,6 @@
 package com.vfdeginformatica.mysuperapp.vault
 
+import com.vfdeginformatica.mysuperapp.data.local.vault.VaultIndex
 import com.vfdeginformatica.mysuperapp.data.local.vault.VaultIndexCodec
 import com.vfdeginformatica.mysuperapp.data.local.vault.VaultStoredEntry
 import com.vfdeginformatica.mysuperapp.domain.model.VaultDocumentInfo
@@ -349,9 +350,9 @@ class VaultRepositoryTest {
             VaultStoredEntry(VaultEntry("1", VaultEntryType.FILE, "Ação.pdf", "application/pdf", 10, 1, 2), "b1"),
             VaultStoredEntry(VaultEntry("2", VaultEntryType.NOTE, "Nota", "text/plain", 0, 3, 4), "b2"),
         )
-        val encoded = VaultIndexCodec.encode(entries)
-        assertEquals(entries, VaultIndexCodec.decode(encoded))
-        assertTrue(VaultIndexCodec.decode(VaultIndexCodec.encode(emptyList())).isEmpty())
+        val encoded = VaultIndexCodec.encode(VaultIndex(entries))
+        assertEquals(VaultIndex(entries), VaultIndexCodec.decode(encoded))
+        assertTrue(VaultIndexCodec.decode(VaultIndexCodec.encode(VaultIndex())).entries.isEmpty())
         try {
             VaultIndexCodec.decode(encoded.copyOf(encoded.size - 3))
             fail("Índice truncado deveria falhar")

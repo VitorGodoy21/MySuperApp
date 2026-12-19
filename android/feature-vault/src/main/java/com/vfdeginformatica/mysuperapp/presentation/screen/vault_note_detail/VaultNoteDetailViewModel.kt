@@ -8,7 +8,9 @@ import com.vfdeginformatica.mysuperapp.common.Resource
 import com.vfdeginformatica.mysuperapp.domain.model.VaultEntry
 import com.vfdeginformatica.mysuperapp.domain.repository.VaultRepository
 import com.vfdeginformatica.mysuperapp.domain.use_case.vault.DeleteVaultEntryUseCase
+import com.vfdeginformatica.mysuperapp.domain.use_case.vault.GetVaultFoldersUseCase
 import com.vfdeginformatica.mysuperapp.domain.use_case.vault.GetVaultNoteUseCase
+import com.vfdeginformatica.mysuperapp.domain.use_case.vault.MoveVaultEntryUseCase
 import com.vfdeginformatica.mysuperapp.domain.use_case.vault.OpenVaultUseCase
 import com.vfdeginformatica.mysuperapp.domain.use_case.vault.SaveVaultNoteUseCase
 import com.vfdeginformatica.mysuperapp.presentation.screen.vault_note_detail.contract.VaultNoteDetailEffect
@@ -32,16 +34,25 @@ class VaultNoteDetailViewModel @Inject constructor(
     private val saveNote: SaveVaultNoteUseCase,
     private val deleteEntry: DeleteVaultEntryUseCase,
     private val openVault: OpenVaultUseCase,
+    private val getFolders: GetVaultFoldersUseCase,
+    private val moveEntry: MoveVaultEntryUseCase,
 ) : ViewModel() {
 
     companion object {
         const val ARG_ENTRY_ID = "entryId"
+        const val ARG_FOLDER_ID = "folderId"
     }
 
     private val owner: String? = repository.currentUserId()
     private val initialId: String? = savedStateHandle.get<String>(ARG_ENTRY_ID)?.takeIf { it.isNotBlank() }
 
-    private val state = MutableStateFlow(VaultNoteDetailUiState(id = initialId, isLoading = initialId != null))
+    private val state = MutableStateFlow(
+        VaultNoteDetailUiState(
+            id = initialId,
+            isLoading = initialId != null,
+            folderId = savedStateHandle.get<String>(ARG_FOLDER_ID)?.takeIf { it.isNotBlank() && initialId == null },
+        ),
+    )
     val uiState = state.asStateFlow()
 
     private val effects = Channel<VaultNoteDetailEffect>(Channel.BUFFERED)
@@ -64,7 +75,7 @@ class VaultNoteDetailViewModel @Inject constructor(
                     available -> state.update { it.copy(isLocked = false) }
                     // Um rascunho alterado é preservado em memória para não perder o que foi digitado.
                     // Uma gravação em andamento termina sozinha (com sucesso ou erro) sem ser cancelada.
-                    state.value.isDirty -> state.update { it.copy(isLocked = true) }
+                    state.value.isDirty -> state.update { it.copy(isLocked = true, moveFolders = null) }
                     else -> leave()
                 }
             }
@@ -88,6 +99,43 @@ class VaultNoteDetailViewModel @Inject constructor(
             VaultNoteDetailEvent.DeleteDismissed -> state.update { it.copy(showDeleteConfirmation = false) }
             VaultNoteDetailEvent.DeleteConfirmed -> delete()
             is VaultNoteDetailEvent.Unlock -> unlock(event.activity)
+            VaultNoteDetailEvent.MoveRequested -> requestMove()
+            is VaultNoteDetailEvent.MoveTargetPicked -> move(event.folderId)
+            VaultNoteDetailEvent.MoveDismissed -> state.update { it.copy(moveFolders = null) }
+        }
+    }
+
+    private fun requestMove() {
+        val userId = owner ?: return
+        if (state.value.id == null || state.value.isLocked) return
+        viewModelScope.launch {
+            getFolders(userId).collect { result ->
+                when (result) {
+                    is Resource.Loading -> Unit
+                    is Resource.Success -> state.update { it.copy(moveFolders = result.data.orEmpty()) }
+                    is Resource.Error ->
+                        effects.send(VaultNoteDetailEffect.ShowMessage(result.message ?: "Não foi possível ler as pastas"))
+                }
+            }
+        }
+    }
+
+    private fun move(folderId: String?) {
+        val userId = owner ?: return
+        val id = state.value.id ?: return
+        state.update { it.copy(moveFolders = null) }
+        viewModelScope.launch {
+            moveEntry(userId, id, folderId).collect { result ->
+                when (result) {
+                    is Resource.Loading -> Unit
+                    is Resource.Success -> {
+                        state.update { it.copy(folderId = result.data?.folderId) }
+                        effects.send(VaultNoteDetailEffect.ShowMessage("Nota movida"))
+                    }
+                    is Resource.Error ->
+                        effects.send(VaultNoteDetailEffect.ShowMessage(result.message ?: "Não foi possível mover a nota"))
+                }
+            }
         }
     }
 
@@ -113,6 +161,7 @@ class VaultNoteDetailViewModel @Inject constructor(
                                 isLoading = false,
                                 title = note.entry.name, text = note.text,
                                 savedTitle = note.entry.name, savedText = note.text,
+                                folderId = note.entry.folderId,
                             )
                         }
                     }
@@ -126,7 +175,7 @@ class VaultNoteDetailViewModel @Inject constructor(
         val current = state.value
         if (!current.canSave) return
         workJob = viewModelScope.launch {
-            saveNote(userId, current.id, current.title, current.text).collect { result ->
+            saveNote(userId, current.id, current.title, current.text, current.folderId).collect { result ->
                 when (result) {
                     is Resource.Loading -> state.update { it.copy(isSaving = true) }
                     is Resource.Error -> {
@@ -141,6 +190,7 @@ class VaultNoteDetailViewModel @Inject constructor(
                                 isSaving = false, id = entry.id,
                                 title = if (it.title == current.title) entry.name else it.title,
                                 savedTitle = entry.name, savedText = current.text,
+                                folderId = entry.folderId,
                             )
                         }
                         effects.send(VaultNoteDetailEffect.ShowMessage("Nota salva"))

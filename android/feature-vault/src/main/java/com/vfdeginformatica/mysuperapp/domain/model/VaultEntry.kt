@@ -17,6 +17,8 @@ data class VaultEntry(
     val size: Long = 0,
     val createdAt: Long = 0,
     val updatedAt: Long = 0,
+    /** Pasta em que o item está; `null` = raiz. */
+    val folderId: String? = null,
 ) {
     val previewKind: VaultPreviewKind
         get() {

@@ -3,6 +3,7 @@ package com.vfdeginformatica.mysuperapp.domain.use_case.vault
 import androidx.fragment.app.FragmentActivity
 import com.vfdeginformatica.mysuperapp.common.Resource
 import com.vfdeginformatica.mysuperapp.domain.model.VaultAuthResult
+import com.vfdeginformatica.mysuperapp.domain.model.VaultEntry
 import com.vfdeginformatica.mysuperapp.domain.model.VaultPassword
 import com.vfdeginformatica.mysuperapp.domain.model.VaultRecoveryKey
 import com.vfdeginformatica.mysuperapp.domain.repository.VaultAuthenticator
@@ -62,7 +63,7 @@ class GetVaultSyncStatusUseCase @Inject constructor(
             null
         }
         val cloudItems = if (checkRemote && info.isEnabled) {
-            attempt { files.items(userId).count { it.state != VaultBackupState.LOCAL_ONLY } }
+            attempt { files.items(userId).items.count { it.state != VaultBackupState.LOCAL_ONLY } }
         } else {
             null
         }
@@ -108,6 +109,41 @@ class TransferVaultBackupItemUseCase @Inject constructor(private val files: Vaul
         } catch (e: Exception) {
             send(VaultTransferState.Failed(e.message ?: "Não foi possível concluir a operação"))
         }
+    }.conflate()
+}
+
+data class VaultBatchProgress(val index: Int, val count: Int, val name: String, val bytes: Long = 0, val total: Long = 0)
+
+sealed interface VaultBatchState {
+    data class Running(val progress: VaultBatchProgress) : VaultBatchState
+    data class Finished(val done: Int, val failed: List<String>, val lastError: String?) : VaultBatchState
+}
+
+/**
+ * Envia (`restore = false`) ou baixa (`restore = true`) vários itens, um de cada vez. Uma falha não
+ * interrompe os demais. É uma ação única: o que entrar na pasta depois não é enviado sozinho.
+ */
+class TransferVaultFolderUseCase @Inject constructor(private val files: VaultFileBackupRepository) {
+    operator fun invoke(userId: String, entries: List<VaultEntry>, restore: Boolean): Flow<VaultBatchState> = channelFlow {
+        var done = 0
+        val failed = mutableListOf<String>()
+        var lastError: String? = null
+        entries.forEachIndexed { index, entry ->
+            send(VaultBatchState.Running(VaultBatchProgress(index + 1, entries.size, entry.name)))
+            val progress: (Long, Long) -> Unit = { bytes, total ->
+                trySend(VaultBatchState.Running(VaultBatchProgress(index + 1, entries.size, entry.name, bytes, total)))
+            }
+            try {
+                if (restore) files.restore(userId, entry.id, progress) else files.backUp(userId, entry.id, progress)
+                done++
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failed += entry.name
+                lastError = e.message
+            }
+        }
+        send(VaultBatchState.Finished(done, failed, lastError))
     }.conflate()
 }
 

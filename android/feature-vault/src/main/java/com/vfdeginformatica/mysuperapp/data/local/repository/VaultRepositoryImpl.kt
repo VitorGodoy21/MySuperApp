@@ -3,6 +3,7 @@ package com.vfdeginformatica.mysuperapp.data.local.repository
 import com.vfdeginformatica.mysuperapp.data.local.vault.TinkVaultCipherFactory
 import com.vfdeginformatica.mysuperapp.data.local.vault.VaultAccount
 import com.vfdeginformatica.mysuperapp.data.local.vault.VaultFileStore
+import com.vfdeginformatica.mysuperapp.data.local.vault.VaultIndex
 import com.vfdeginformatica.mysuperapp.data.local.vault.VaultIndexCodec
 import com.vfdeginformatica.mysuperapp.data.local.vault.VaultKeyWrapper
 import com.vfdeginformatica.mysuperapp.data.local.vault.VaultSession
@@ -10,6 +11,9 @@ import com.vfdeginformatica.mysuperapp.data.local.vault.VaultStoredEntry
 import com.vfdeginformatica.mysuperapp.domain.model.VaultDocumentInfo
 import com.vfdeginformatica.mysuperapp.domain.model.VaultEntry
 import com.vfdeginformatica.mysuperapp.domain.model.VaultEntryType
+import com.vfdeginformatica.mysuperapp.domain.model.VaultFolder
+import com.vfdeginformatica.mysuperapp.domain.model.VaultTree
+import com.vfdeginformatica.mysuperapp.domain.model.adoptVaultFolders
 import com.vfdeginformatica.mysuperapp.domain.model.VaultStatus
 import com.vfdeginformatica.mysuperapp.domain.repository.VaultKeyInvalidatedException
 import com.vfdeginformatica.mysuperapp.domain.repository.VaultRepository
@@ -57,6 +61,12 @@ class VaultRepositoryImpl(
     override fun observeUserId(): Flow<String?> = account.observeUserId()
     override fun currentUserId(): String? = account.currentUserId()
 
+    /**
+     * Data de uma alteração feita aqui: sempre posterior à anterior, mesmo quando o item veio de
+     * um aparelho com o relógio adiantado. Sem isso a alteração mais recente perderia para a antiga.
+     */
+    private fun after(previous: Long): Long = maxOf(now(), previous + 1)
+
     private fun requireAccount(userId: String) {
         check(userId.isNotBlank() && account.currentUserId() == userId) { "Entre na sua conta e abra o cofre novamente" }
     }
@@ -85,7 +95,7 @@ class VaultRepositoryImpl(
                 val wrapped = keys.wrap(userId, masterKey)
                 store.prepare(userId)
                 session.open(userId, masterKey)
-                writeIndex(userId, emptyList())
+                writeTree(userId, VaultIndex())
                 // O arquivo da chave é gravado por último: o cofre só "existe" quando está completo.
                 store.writeAtomic(store.keyFile(userId)) { it.write(wrapped) }
             } catch (e: Throwable) {
@@ -155,6 +165,7 @@ class VaultRepositoryImpl(
         userId: String,
         info: VaultDocumentInfo,
         source: InputStream,
+        folderId: String?,
         onProgress: (Long) -> Unit,
     ): VaultEntry = withContext(io) {
         requireAccount(userId)
@@ -171,11 +182,16 @@ class VaultRepositoryImpl(
             createdAt = time,
             updatedAt = time,
         )
-        commit(userId, blobId) { it + VaultStoredEntry(entry, blobId) }
-        entry
+        var saved = entry
+        commit(userId, blobId) { index ->
+            // A pasta pode ter sido apagada enquanto o arquivo era copiado.
+            saved = entry.copy(folderId = folderId?.takeIf { target -> index.folders.any { it.id == target } })
+            index.copy(entries = index.entries + VaultStoredEntry(saved, blobId))
+        }
+        saved
     }
 
-    override suspend fun saveNote(userId: String, id: String?, title: String, text: String): VaultEntry =
+    override suspend fun saveNote(userId: String, id: String?, title: String, text: String, folderId: String?): VaultEntry =
         withContext(io) {
             requireAccount(userId)
             val name = VaultEntry.cleanName(title)
@@ -187,22 +203,25 @@ class VaultRepositoryImpl(
             val time = now()
             var saved: VaultEntry? = null
             var replacedBlob: String? = null
-            commit(userId, blobId) { entries ->
-                if (id == null) {
+            commit(userId, blobId) { index ->
+                val entries = index.entries
+                val next = if (id == null) {
                     val entry = VaultEntry(
                         UUID.randomUUID().toString(), VaultEntryType.NOTE, name, "text/plain",
                         bytes.size.toLong(), time, time,
+                        folderId?.takeIf { target -> index.folders.any { it.id == target } },
                     )
                     saved = entry
                     entries + VaultStoredEntry(entry, blobId)
                 } else {
                     val current = entries.firstOrNull { it.entry.id == id && it.entry.type == VaultEntryType.NOTE }
                         ?: error("Nota não encontrada")
-                    val entry = current.entry.copy(name = name, size = bytes.size.toLong(), updatedAt = time)
+                    val entry = current.entry.copy(name = name, size = bytes.size.toLong(), updatedAt = after(current.entry.updatedAt))
                     saved = entry
                     replacedBlob = current.blobId
                     entries.map { if (it.entry.id == id) VaultStoredEntry(entry, blobId) else it }
                 }
+                index.copy(entries = next)
             }
             replacedBlob?.let { old -> runCatching { store.blobFile(userId, old).delete() } }
             checkNotNull(saved)
@@ -218,19 +237,48 @@ class VaultRepositoryImpl(
         entry: VaultEntry,
         contentId: String,
         source: InputStream,
+        folders: List<VaultFolder>,
     ): VaultEntry = withContext(io) {
         requireAccount(userId)
         // Gravar por cima do conteúdo que o índice já usa o destruiria se a restauração falhasse.
         check(readIndex(userId).none { it.blobId == contentId }) { "Este item já está neste aparelho" }
         val size = writeBlob(userId, contentId) { target -> copy(source, target) {} }
-        val restored = entry.copy(name = VaultEntry.cleanName(entry.name).ifBlank { "Arquivo" }, size = size)
+        var restored = entry.copy(name = VaultEntry.cleanName(entry.name).ifBlank { "Arquivo" }, size = size)
         var replacedBlob: String? = null
-        commit(userId, contentId) { entries ->
-            replacedBlob = entries.firstOrNull { it.entry.id == entry.id }?.blobId?.takeIf { it != contentId }
-            entries.filterNot { it.entry.id == entry.id } + VaultStoredEntry(restored, contentId)
+        commit(userId, contentId) { index ->
+            val tree = adoptVaultFolders(index.folders, folders, folders.mapTo(HashSet()) { it.id })
+            restored = restored.copy(folderId = entry.folderId?.takeIf { target -> tree.any { it.id == target } })
+            replacedBlob = index.entries.firstOrNull { it.entry.id == entry.id }?.blobId?.takeIf { it != contentId }
+            VaultIndex(index.entries.filterNot { it.entry.id == entry.id } + VaultStoredEntry(restored, contentId), tree)
         }
         replacedBlob?.let { old -> runCatching { store.blobFile(userId, old).delete() } }
         restored
+    }
+
+    override suspend fun adoptEntry(userId: String, entry: VaultEntry, folders: List<VaultFolder>): VaultEntry =
+        withContext(io) {
+            requireAccount(userId)
+            var adopted: VaultEntry? = null
+            mutateTree(userId) { index ->
+                val current = index.entries.firstOrNull { it.entry.id == entry.id } ?: error(NOT_FOUND)
+                val tree = adoptVaultFolders(index.folders, folders, folders.mapTo(HashSet()) { it.id })
+                val next = current.entry.copy(
+                    name = VaultEntry.cleanName(entry.name).ifBlank { current.entry.name },
+                    updatedAt = entry.updatedAt,
+                    folderId = entry.folderId?.takeIf { target -> tree.any { it.id == target } },
+                )
+                adopted = next
+                VaultIndex(index.entries.map { if (it.entry.id == entry.id) current.copy(entry = next) else it }, tree)
+            }
+            checkNotNull(adopted)
+        }
+
+    override suspend fun adoptFolders(userId: String, folders: List<VaultFolder>, create: Set<String>) = withContext(io) {
+        requireAccount(userId)
+        mutateTree(userId) { index ->
+            val next = adoptVaultFolders(index.folders, folders, create)
+            if (next == index.folders) index else index.copy(folders = next)
+        }
     }
 
     override suspend fun readBytes(userId: String, id: String, maxBytes: Long): ByteArray = withContext(io) {
@@ -313,7 +361,7 @@ class VaultRepositoryImpl(
         var renamed: VaultEntry? = null
         mutateIndex(userId) { entries ->
             val current = entries.firstOrNull { it.entry.id == id } ?: error(NOT_FOUND)
-            val entry = current.entry.copy(name = clean, updatedAt = now())
+            val entry = current.entry.copy(name = clean, updatedAt = after(current.entry.updatedAt))
             renamed = entry
             entries.map { if (it.entry.id == id) current.copy(entry = entry) else it }
         }
@@ -331,6 +379,113 @@ class VaultRepositoryImpl(
         Unit
     }
 
+    override suspend fun folders(userId: String): List<VaultFolder> = withContext(io) {
+        requireAccount(userId)
+        readTree(userId).folders
+    }
+
+    override suspend fun createFolder(userId: String, parentId: String?, name: String): VaultFolder = withContext(io) {
+        requireAccount(userId)
+        val clean = folderName(name)
+        var created: VaultFolder? = null
+        mutateTree(userId) { index ->
+            val tree = VaultTree(index.folders)
+            check(parentId == null || tree[parentId] != null) { FOLDER_NOT_FOUND }
+            check(index.folders.size < VaultFolder.MAX_FOLDERS) { "Limite de ${VaultFolder.MAX_FOLDERS} pastas atingido" }
+            check(tree.depth(parentId) < VaultFolder.MAX_DEPTH) { TOO_DEEP }
+            check(!tree.hasSibling(parentId, clean)) { DUPLICATE_FOLDER }
+            val time = now()
+            val folder = VaultFolder(UUID.randomUUID().toString(), clean, parentId, time, time)
+            created = folder
+            index.copy(folders = index.folders + folder)
+        }
+        checkNotNull(created)
+    }
+
+    override suspend fun renameFolder(userId: String, id: String, name: String): VaultFolder = withContext(io) {
+        requireAccount(userId)
+        val clean = folderName(name)
+        var renamed: VaultFolder? = null
+        mutateTree(userId) { index ->
+            val tree = VaultTree(index.folders)
+            val current = tree[id] ?: error(FOLDER_NOT_FOUND)
+            check(!tree.hasSibling(current.parentId, clean, id)) { DUPLICATE_FOLDER }
+            val folder = current.copy(name = clean, updatedAt = after(current.updatedAt))
+            renamed = folder
+            index.copy(folders = index.folders.map { if (it.id == id) folder else it })
+        }
+        checkNotNull(renamed)
+    }
+
+    override suspend fun moveFolder(userId: String, id: String, parentId: String?) = withContext(io) {
+        requireAccount(userId)
+        mutateTree(userId) { index ->
+            val tree = VaultTree(index.folders)
+            val current = tree[id] ?: error(FOLDER_NOT_FOUND)
+            if (current.parentId == parentId) return@mutateTree index
+            check(parentId == null || tree[parentId] != null) { FOLDER_NOT_FOUND }
+            check(parentId == null || parentId !in tree.subtree(id)) { "Uma pasta não pode ir para dentro dela mesma" }
+            check(tree.depth(parentId) + tree.height(id) <= VaultFolder.MAX_DEPTH) { TOO_DEEP }
+            check(!tree.hasSibling(parentId, current.name, id)) { DUPLICATE_FOLDER }
+            val folder = current.copy(parentId = parentId, updatedAt = after(current.updatedAt))
+            index.copy(folders = index.folders.map { if (it.id == id) folder else it })
+        }
+    }
+
+    override suspend fun deleteFolder(userId: String, id: String, deleteItems: Boolean) = withContext(io) {
+        requireAccount(userId)
+        var removedBlobs = emptyList<String>()
+        mutateTree(userId) { index ->
+            val tree = VaultTree(index.folders)
+            val folder = tree[id] ?: return@mutateTree index
+            if (deleteItems) {
+                val removed = tree.subtree(id)
+                val (gone, kept) = index.entries.partition { it.entry.folderId in removed }
+                removedBlobs = gone.map { it.blobId }
+                VaultIndex(kept, index.folders.filterNot { it.id in removed })
+            } else {
+                var folders = index.folders.filterNot { it.id == id }
+                tree.children(id).forEach { child ->
+                    val name = VaultTree(folders).uniqueName(folder.parentId, child.name, child.id)
+                    folders = folders.map {
+                        if (it.id == child.id) it.copy(name = name, parentId = folder.parentId, updatedAt = after(it.updatedAt)) else it
+                    }
+                }
+                VaultIndex(
+                    index.entries.map { stored ->
+                        if (stored.entry.folderId != id) stored
+                        else stored.copy(
+                            entry = stored.entry.copy(folderId = folder.parentId, updatedAt = after(stored.entry.updatedAt)),
+                        )
+                    },
+                    folders,
+                )
+            }
+        }
+        removedBlobs.forEach { blob -> runCatching { store.blobFile(userId, blob).delete() } }
+    }
+
+    override suspend fun moveEntry(userId: String, id: String, folderId: String?): VaultEntry = withContext(io) {
+        requireAccount(userId)
+        var moved: VaultEntry? = null
+        mutateTree(userId) { index ->
+            val current = index.entries.firstOrNull { it.entry.id == id } ?: error(NOT_FOUND)
+            check(folderId == null || index.folders.any { it.id == folderId }) { FOLDER_NOT_FOUND }
+            if (current.entry.folderId == folderId) {
+                moved = current.entry
+                return@mutateTree index
+            }
+            // A data muda para o backup saber que a organização deste aparelho é a mais recente.
+            val entry = current.entry.copy(folderId = folderId, updatedAt = after(current.entry.updatedAt))
+            moved = entry
+            index.copy(entries = index.entries.map { if (it.entry.id == id) current.copy(entry = entry) else it })
+        }
+        checkNotNull(moved)
+    }
+
+    private fun folderName(raw: String): String =
+        VaultFolder.cleanName(raw).also { check(it.isNotBlank()) { "Informe o nome da pasta" } }
+
     override fun setExternalFlowActive(active: Boolean) {
         session.externalFlowActive = active
     }
@@ -341,7 +496,9 @@ class VaultRepositoryImpl(
     private fun associatedData(userId: String, kind: String, id: String = ""): ByteArray =
         "vault:v1:$userId:$kind:$id".toByteArray(Charsets.UTF_8)
 
-    private fun readIndex(userId: String): List<VaultStoredEntry> {
+    private fun readIndex(userId: String): List<VaultStoredEntry> = readTree(userId).entries
+
+    private fun readTree(userId: String): VaultIndex {
         val cipher = session.cipher(userId)
         val file = store.indexFile(userId)
         // Um cofre criado sempre tem índice; se ele sumiu, não se presume que o cofre está vazio.
@@ -357,17 +514,23 @@ class VaultRepositoryImpl(
         }
     }
 
-    private fun writeIndex(userId: String, entries: List<VaultStoredEntry>) {
+    private fun writeTree(userId: String, index: VaultIndex) {
         val cipher = session.cipher(userId)
         store.writeAtomic(store.indexFile(userId)) { raw ->
-            cipher.encrypting(raw, associatedData(userId, "index")).use { it.write(VaultIndexCodec.encode(entries)) }
+            cipher.encrypting(raw, associatedData(userId, "index")).use { it.write(VaultIndexCodec.encode(index)) }
         }
     }
 
-    private suspend fun mutateIndex(userId: String, change: (List<VaultStoredEntry>) -> List<VaultStoredEntry>) {
+    private suspend fun mutateIndex(userId: String, change: (List<VaultStoredEntry>) -> List<VaultStoredEntry>) =
+        mutateTree(userId) { it.copy(entries = change(it.entries)) }
+
+    /** Devolver o mesmo índice recebido significa "nada a gravar". */
+    private suspend fun mutateTree(userId: String, change: (VaultIndex) -> VaultIndex) {
         indexMutex.withLock {
             requireAccount(userId)
-            writeIndex(userId, change(readIndex(userId)))
+            val current = readTree(userId)
+            val next = change(current)
+            if (next !== current) writeTree(userId, next)
         }
     }
 
@@ -375,12 +538,12 @@ class VaultRepositoryImpl(
     private suspend fun commit(
         userId: String,
         blobId: String,
-        change: (List<VaultStoredEntry>) -> List<VaultStoredEntry>,
+        change: (VaultIndex) -> VaultIndex,
     ) {
         try {
-            mutateIndex(userId) { entries ->
+            mutateTree(userId) { index ->
                 check(store.blobFile(userId, blobId).exists()) { "A gravação foi interrompida. Tente novamente." }
-                change(entries)
+                change(index)
             }
         } catch (e: Throwable) {
             store.blobFile(userId, blobId).delete()
@@ -448,6 +611,9 @@ class VaultRepositoryImpl(
         const val MAX_EMPTY_READS = 100
         const val MAX_MIME_LENGTH = 255
         const val NOT_FOUND = "Item não encontrado"
+        const val FOLDER_NOT_FOUND = "Pasta não encontrada"
+        const val DUPLICATE_FOLDER = "Já existe uma pasta com este nome aqui"
+        const val TOO_DEEP = "As pastas podem ter no máximo ${VaultFolder.MAX_DEPTH} níveis"
         const val NO_SPACE = "Espaço insuficiente no aparelho"
         const val INDEX_UNREADABLE = "Não foi possível ler o índice do cofre"
     }

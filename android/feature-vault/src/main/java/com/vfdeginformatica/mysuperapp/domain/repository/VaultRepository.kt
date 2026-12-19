@@ -4,6 +4,7 @@ import androidx.fragment.app.FragmentActivity
 import com.vfdeginformatica.mysuperapp.domain.model.VaultAuthResult
 import com.vfdeginformatica.mysuperapp.domain.model.VaultDocumentInfo
 import com.vfdeginformatica.mysuperapp.domain.model.VaultEntry
+import com.vfdeginformatica.mysuperapp.domain.model.VaultFolder
 import com.vfdeginformatica.mysuperapp.domain.model.VaultStatus
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -45,9 +46,12 @@ interface VaultRepository {
         userId: String,
         info: VaultDocumentInfo,
         source: InputStream,
+        folderId: String? = null,
         onProgress: (Long) -> Unit = {},
     ): VaultEntry
-    suspend fun saveNote(userId: String, id: String?, title: String, text: String): VaultEntry
+
+    /** [folderId] só vale para uma nota nova; a edição mantém a nota onde ela está. */
+    suspend fun saveNote(userId: String, id: String?, title: String, text: String, folderId: String? = null): VaultEntry
     suspend fun readBytes(userId: String, id: String, maxBytes: Long): ByteArray
     suspend fun export(userId: String, id: String, target: OutputStream)
 
@@ -64,11 +68,41 @@ interface VaultRepository {
     /** id do item → identificador do conteúdo atual (muda a cada edição de uma nota). */
     suspend fun contentIds(userId: String): Map<String, String>
 
-    /** Recria no cofre um item vindo do backup, com o mesmo id e identificador de conteúdo. */
-    suspend fun restoreEntry(userId: String, entry: VaultEntry, contentId: String, source: InputStream): VaultEntry
+    /**
+     * Recria no cofre um item vindo do backup, com o mesmo id e identificador de conteúdo.
+     * [folders] é o caminho do item na nuvem (da raiz até a pasta dele), recriado se faltar.
+     */
+    suspend fun restoreEntry(
+        userId: String,
+        entry: VaultEntry,
+        contentId: String,
+        source: InputStream,
+        folders: List<VaultFolder> = emptyList(),
+    ): VaultEntry
+
+    /** Aplica nome, pasta e data de um item do backup cujo conteúdo este aparelho já tem. */
+    suspend fun adoptEntry(userId: String, entry: VaultEntry, folders: List<VaultFolder>): VaultEntry
+
+    /**
+     * Atualiza as pastas que já existem aqui com a versão mais recente vinda do backup e cria as
+     * de [create] que faltarem.
+     */
+    suspend fun adoptFolders(userId: String, folders: List<VaultFolder>, create: Set<String> = emptySet())
 
     suspend fun rename(userId: String, id: String, name: String): VaultEntry
     suspend fun delete(userId: String, id: String)
+
+    suspend fun folders(userId: String): List<VaultFolder>
+    suspend fun createFolder(userId: String, parentId: String?, name: String): VaultFolder
+    suspend fun renameFolder(userId: String, id: String, name: String): VaultFolder
+    suspend fun moveFolder(userId: String, id: String, parentId: String?)
+
+    /**
+     * Sem [deleteItems], itens e subpastas sobem para a pasta de cima. Com [deleteItems], tudo o que
+     * está dentro é apagado deste aparelho (o que foi para o backup continua na nuvem).
+     */
+    suspend fun deleteFolder(userId: String, id: String, deleteItems: Boolean)
+    suspend fun moveEntry(userId: String, id: String, folderId: String?): VaultEntry
 
     /** Mantém o cofre aberto enquanto um seletor do sistema aberto por ele está em uso. */
     fun setExternalFlowActive(active: Boolean)

@@ -4,6 +4,7 @@ import androidx.fragment.app.FragmentActivity
 import com.vfdeginformatica.mysuperapp.common.Resource
 import com.vfdeginformatica.mysuperapp.domain.model.VaultAuthResult
 import com.vfdeginformatica.mysuperapp.domain.model.VaultEntry
+import com.vfdeginformatica.mysuperapp.domain.model.VaultFolder
 import com.vfdeginformatica.mysuperapp.domain.model.VaultImportProgress
 import com.vfdeginformatica.mysuperapp.domain.model.VaultImportSummary
 import com.vfdeginformatica.mysuperapp.domain.model.VaultPreview
@@ -40,8 +41,38 @@ class WipeVaultUseCase @Inject constructor(private val repository: VaultReposito
     operator fun invoke(userId: String) = vaultFlow { repository.wipe(userId) }
 }
 
+data class VaultContents(val entries: List<VaultEntry>, val folders: List<VaultFolder>)
+
 class GetVaultEntriesUseCase @Inject constructor(private val repository: VaultRepository) {
-    operator fun invoke(userId: String) = vaultFlow { repository.list(userId) }
+    operator fun invoke(userId: String) = vaultFlow { VaultContents(repository.list(userId), repository.folders(userId)) }
+}
+
+class GetVaultFoldersUseCase @Inject constructor(private val repository: VaultRepository) {
+    operator fun invoke(userId: String) = vaultFlow { repository.folders(userId) }
+}
+
+class CreateVaultFolderUseCase @Inject constructor(private val repository: VaultRepository) {
+    operator fun invoke(userId: String, parentId: String?, name: String) =
+        vaultFlow { repository.createFolder(userId, parentId, name) }
+}
+
+class RenameVaultFolderUseCase @Inject constructor(private val repository: VaultRepository) {
+    operator fun invoke(userId: String, id: String, name: String) = vaultFlow { repository.renameFolder(userId, id, name) }
+}
+
+class MoveVaultFolderUseCase @Inject constructor(private val repository: VaultRepository) {
+    operator fun invoke(userId: String, id: String, parentId: String?) =
+        vaultFlow { repository.moveFolder(userId, id, parentId) }
+}
+
+class DeleteVaultFolderUseCase @Inject constructor(private val repository: VaultRepository) {
+    operator fun invoke(userId: String, id: String, deleteItems: Boolean) =
+        vaultFlow { repository.deleteFolder(userId, id, deleteItems) }
+}
+
+class MoveVaultEntryUseCase @Inject constructor(private val repository: VaultRepository) {
+    operator fun invoke(userId: String, id: String, folderId: String?) =
+        vaultFlow { repository.moveEntry(userId, id, folderId) }
 }
 
 sealed interface VaultImportState {
@@ -54,7 +85,7 @@ class ImportVaultFilesUseCase @Inject constructor(
     private val repository: VaultRepository,
     private val documents: VaultDocuments,
 ) {
-    operator fun invoke(userId: String, uris: List<String>): Flow<VaultImportState> = channelFlow {
+    operator fun invoke(userId: String, uris: List<String>, folderId: String? = null): Flow<VaultImportState> = channelFlow {
         var imported = 0
         val failed = mutableListOf<String>()
         var lastError: String? = null
@@ -65,7 +96,7 @@ class ImportVaultFilesUseCase @Inject constructor(
                 name = info.name
                 send(VaultImportState.Running(VaultImportProgress(index + 1, uris.size, name, 0, info.size)))
                 documents.openInput(uri).use { input ->
-                    repository.importFile(userId, info, input) { bytes ->
+                    repository.importFile(userId, info, input, folderId) { bytes ->
                         trySend(VaultImportState.Running(VaultImportProgress(index + 1, uris.size, name, bytes, info.size)))
                     }
                 }
@@ -134,8 +165,8 @@ class GetVaultNoteUseCase @Inject constructor(private val repository: VaultRepos
 }
 
 class SaveVaultNoteUseCase @Inject constructor(private val repository: VaultRepository) {
-    operator fun invoke(userId: String, id: String?, title: String, text: String) =
-        vaultFlow { repository.saveNote(userId, id, title, text) }
+    operator fun invoke(userId: String, id: String?, title: String, text: String, folderId: String? = null) =
+        vaultFlow { repository.saveNote(userId, id, title, text, folderId) }
 }
 
 class RenameVaultEntryUseCase @Inject constructor(private val repository: VaultRepository) {

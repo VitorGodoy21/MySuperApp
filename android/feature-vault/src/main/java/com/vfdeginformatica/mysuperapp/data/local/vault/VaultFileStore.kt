@@ -2,6 +2,8 @@ package com.vfdeginformatica.mysuperapp.data.local.vault
 
 import com.vfdeginformatica.mysuperapp.domain.model.VaultEntry
 import com.vfdeginformatica.mysuperapp.domain.model.VaultEntryType
+import com.vfdeginformatica.mysuperapp.domain.model.VaultFolder
+import com.vfdeginformatica.mysuperapp.domain.model.normalizeVaultFolders
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
@@ -16,6 +18,22 @@ import java.nio.file.StandardCopyOption
 
 /** Item do índice com o blob que guarda seu conteúdo (notas trocam de blob a cada edição). */
 data class VaultStoredEntry(val entry: VaultEntry, val blobId: String)
+
+/** Conteúdo do índice do cofre (e do manifesto do backup): itens e as pastas que os organizam. */
+data class VaultIndex(val entries: List<VaultStoredEntry> = emptyList(), val folders: List<VaultFolder> = emptyList()) {
+    /** Pastas sem ciclos nem pais inexistentes; itens de pasta desconhecida vão para a raiz. */
+    fun normalized(): VaultIndex {
+        val clean = normalizeVaultFolders(folders)
+        val ids = clean.mapTo(HashSet()) { it.id }
+        return VaultIndex(
+            entries.map { stored ->
+                val folderId = stored.entry.folderId
+                if (folderId != null && folderId !in ids) stored.copy(entry = stored.entry.copy(folderId = null)) else stored
+            },
+            clean,
+        )
+    }
+}
 
 /**
  * Arquivos do cofre de cada conta em `<root>/<uid>/`: `key.bin` (chave mestra embrulhada),
@@ -105,17 +123,21 @@ class VaultFileStore(private val root: File, private val tempRoot: File) {
 /**
  * Serialização binária do índice do cofre (o resultado é sempre cifrado antes de ir para o disco).
  * Formato fixo, sem reflexão, para que a ofuscação do build não mude o que foi gravado.
+ * O formato 2 acrescenta as pastas; sem pastas grava-se o formato 1, que versões anteriores leem.
  */
 object VaultIndexCodec {
-    private const val VERSION = 1
+    private const val VERSION_FLAT = 1
+    private const val VERSION_FOLDERS = 2
     private const val MAX_ENTRIES = 100_000
+    private const val MAX_FOLDERS = 10_000
 
-    fun encode(entries: List<VaultStoredEntry>): ByteArray {
+    fun encode(index: VaultIndex): ByteArray {
+        val withFolders = index.folders.isNotEmpty() || index.entries.any { it.entry.folderId != null }
         val bytes = ByteArrayOutputStream()
         DataOutputStream(bytes).use { out ->
-            out.writeInt(VERSION)
-            out.writeInt(entries.size)
-            entries.forEach { stored ->
+            out.writeInt(if (withFolders) VERSION_FOLDERS else VERSION_FLAT)
+            out.writeInt(index.entries.size)
+            index.entries.forEach { stored ->
                 val entry = stored.entry
                 out.writeUTF(entry.id)
                 out.writeUTF(stored.blobId)
@@ -125,17 +147,30 @@ object VaultIndexCodec {
                 out.writeLong(entry.size)
                 out.writeLong(entry.createdAt)
                 out.writeLong(entry.updatedAt)
+                if (withFolders) out.writeUTF(entry.folderId.orEmpty())
+            }
+            if (withFolders) {
+                out.writeInt(index.folders.size)
+                index.folders.forEach { folder ->
+                    out.writeUTF(folder.id)
+                    out.writeUTF(folder.name)
+                    out.writeUTF(folder.parentId.orEmpty())
+                    out.writeLong(folder.createdAt)
+                    out.writeLong(folder.updatedAt)
+                }
             }
         }
         return bytes.toByteArray()
     }
 
     /** Qualquer registro inválido invalida a leitura inteira: nunca devolve um índice parcial. */
-    fun decode(bytes: ByteArray): List<VaultStoredEntry> = DataInputStream(ByteArrayInputStream(bytes)).use { input ->
-        check(input.readInt() == VERSION) { "Este cofre foi criado por uma versão mais nova do app" }
+    fun decode(bytes: ByteArray): VaultIndex = DataInputStream(ByteArrayInputStream(bytes)).use { input ->
+        val version = input.readInt()
+        check(version == VERSION_FLAT || version == VERSION_FOLDERS) { "Este cofre foi criado por uma versão mais nova do app" }
+        val withFolders = version == VERSION_FOLDERS
         val count = input.readInt()
         check(count in 0..MAX_ENTRIES) { "Índice do cofre inválido" }
-        List(count) {
+        val entries = List(count) {
             val id = input.readUTF()
             val blobId = input.readUTF()
             val type = VaultEntryType.valueOf(input.readUTF())
@@ -148,9 +183,23 @@ object VaultIndexCodec {
                     size = input.readLong(),
                     createdAt = input.readLong(),
                     updatedAt = input.readLong(),
+                    folderId = if (withFolders) input.readUTF().ifEmpty { null } else null,
                 ),
                 blobId,
             )
         }
+        if (!withFolders) return@use VaultIndex(entries)
+        val folderCount = input.readInt()
+        check(folderCount in 0..MAX_FOLDERS) { "Índice do cofre inválido" }
+        val folders = List(folderCount) {
+            VaultFolder(
+                id = input.readUTF(),
+                name = input.readUTF(),
+                parentId = input.readUTF().ifEmpty { null },
+                createdAt = input.readLong(),
+                updatedAt = input.readLong(),
+            )
+        }
+        VaultIndex(entries, folders).normalized()
     }
 }

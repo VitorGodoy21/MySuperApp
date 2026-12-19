@@ -2,6 +2,7 @@ package com.vfdeginformatica.mysuperapp.presentation.screen.vault_list
 
 import android.content.Intent
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.padding
@@ -35,7 +36,8 @@ import kotlinx.coroutines.launch
 fun VaultListRoute(
     onNavigateUp: () -> Unit,
     onOpenFile: (String) -> Unit,
-    onOpenNote: (String?) -> Unit,
+    /** Id da nota (ou `null` para uma nota nova) e a pasta em que a nota nova deve ser criada. */
+    onOpenNote: (String?, String?) -> Unit,
     onOpenPasswords: () -> Unit,
     onOpenBackup: () -> Unit,
     viewModel: VaultListViewModel = hiltViewModel(),
@@ -61,6 +63,10 @@ fun VaultListRoute(
         }
     }
 
+    // Dentro de uma pasta, Voltar sobe um nível em vez de sair do cofre.
+    val insideFolder = state.isUnlocked && state.currentFolderId != null
+    BackHandler(enabled = insideFolder) { viewModel.onEvent(VaultListEvent.CloseFolder) }
+
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         viewModel.onEvent(VaultListEvent.FilesPicked(uris.map { it.toString() }))
     }
@@ -68,11 +74,11 @@ fun VaultListRoute(
     AppScaffold(
         title = "Cofre",
         canNavigateUp = true,
-        onNavigateUp = onNavigateUp,
+        onNavigateUp = { if (insideFolder) viewModel.onEvent(VaultListEvent.CloseFolder) else onNavigateUp() },
         snackBarHostState = snackBarHost,
         toolbarActions = {
             if (state.isUnlocked) {
-                IconButton(onClick = { onOpenNote(null) }) {
+                IconButton(onClick = { onOpenNote(null, state.currentFolderId) }) {
                     Icon(Icons.AutoMirrored.Filled.NoteAdd, contentDescription = "Nova nota")
                 }
                 IconButton(
@@ -99,7 +105,7 @@ fun VaultListRoute(
                 runCatching { context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
             },
             onOpenEntry = { entry ->
-                if (entry.type == VaultEntryType.NOTE) onOpenNote(entry.id) else onOpenFile(entry.id)
+                if (entry.type == VaultEntryType.NOTE) onOpenNote(entry.id, null) else onOpenFile(entry.id)
             },
             onOpenPasswords = onOpenPasswords,
             onOpenBackup = onOpenBackup,

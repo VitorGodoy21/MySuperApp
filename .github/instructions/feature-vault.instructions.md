@@ -180,6 +180,49 @@ applyTo: "android/feature-vault/**"
   `application/octet-stream`, ≤ 512 MiB. Firestore `vault_sync` allows docs `passwords` and `files`.
   The dev Firebase project has no Storage, so file backup only works on prd.
 
+## Folders
+
+- Folders are organisation only: `VaultFolder(id, name, parentId, createdAt, updatedAt)` records in
+  the encrypted index and `VaultEntry.folderId` (`null` = root). Blobs stay flat in `blobs/` and
+  cloud objects stay flat in `vault_backup/{uid}/`; there are no real directories anywhere, so
+  folder names are never visible outside the ciphertext and moving or renaming never re-uploads.
+  Passwords have no folders.
+- `VaultIndex(entries, folders)` is what `VaultIndexCodec` reads and writes. Format 2 adds the
+  folders; format 1 is still written while no folder exists, so a vault or backup without folders
+  remains readable by older builds. A build without folder support refuses format 2 ("criado por
+  uma versão mais nova"): update every device before sending the first folder to the backup.
+- `VaultTree` is the only way to read the hierarchy. `normalizeVaultFolders` keeps the first folder
+  of each id, sends folders with an unknown parent to the root and breaks cycles at the smallest
+  id; `VaultIndex.normalized()` also sends items of unknown folders to the root. Nothing is dropped.
+- Limits: name ≤ 60 chars, unique among siblings ignoring case and accents, depth ≤ 8, ≤ 1 000
+  folders. User actions fail on a duplicate name; automatic moves (deleting a folder, adopting a
+  cloud folder) add a " (2)" suffix instead.
+- `deleteFolder(deleteItems = false)` lifts items and subfolders to the parent;
+  `deleteItems = true` removes the whole subtree from this device only. Backed-up copies stay in
+  the cloud and show as `CLOUD_ONLY`. Moving an item or a folder bumps its `updatedAt`.
+- Every local change stamps `after(previous)` = `max(now, previous + 1)`, never plain `now()`: an
+  item or folder that came from a device with a faster clock must still get a later date when it
+  is changed here, otherwise the newer change would lose the last-write-wins comparison.
+- Backup: the manifest carries the item's `folderId` plus the folder records that lead to some
+  backed-up item (`withoutUnusedFolders`; empty folders are not backed up). An item is `BACKED_UP`
+  only when content, name and folder match and no folder on its local path is newer than the
+  cloud record; otherwise `OUTDATED` and "Atualizar" rewrites just the manifest. Folder records
+  reconcile by id, last `updatedAt` wins, applied on send (`adoptFolders`) and on download
+  (`restoreEntry` / `adoptEntry` recreate the path with the same ids). `restore` of an item whose
+  content is already here only applies name and folder. Folders are never deleted by a sync.
+  After a send, the item's cloud path is created locally when missing, so a folder moved on
+  another device into a folder this device lacks converges instead of staying `OUTDATED`. A cloud
+  folder whose parent is unknown here is otherwise left untouched (`adoptVaultFolders`).
+- Whole-folder actions (`TransferVaultFolderUseCase`, confirmed in a dialog): send = `LOCAL_ONLY`
+  and `OUTDATED` items of the subtree; download = `CLOUD_ONLY` items only (`CLOUD_NEWER` stays a
+  per-item action because it overwrites the local version). Sequential, a failure does not stop
+  the rest, cancellable, one-shot (items added later are not sent automatically).
+- UI: `vault_list` and `vault_backup_files` browse folders in place (`folderId` in the UI state,
+  `VaultBreadcrumb`, Back and the toolbar arrow go up one level); search covers the whole vault and
+  shows each result's path; new files and notes land in the open folder
+  (`vault_note_detail_screen?folderId=`). "Mover para…" (`VaultFolderPickerDialog`) is available
+  in the list, the file viewer and the note editor. Locking returns the list to the root.
+
 ## Tests and validation
 
 - `.\gradlew.bat -p android :feature-vault:testDebugUnitTest` and `:feature-vault:lintDebug`.
@@ -188,7 +231,9 @@ applyTo: "android/feature-vault/**"
   `VaultPasswordTest` covers grouping, generator, recovery key, merge, the encrypted store and sync
   between two fixtures sharing a `FakeVaultSyncRemote`; `VaultPasswordViewModelsTest` the three
   password ViewModels. `VaultFileBackupTest` covers selected-only upload, outdated items, removal,
-  tampering, deletion and the files ViewModel with a `FakeVaultBackupRemote`. Firestore and Storage
+  tampering, deletion and the files ViewModel with a `FakeVaultBackupRemote`. `VaultFolderTest`
+  covers tree repair, codec formats, folder operations, folders across two devices and the
+  whole-folder transfer. Firestore and Storage
   themselves are only exercised through the rules emulator tests.
 - The Keystore key and BiometricPrompt are **not** covered by unit tests. After touching
   `KeystoreVaultKeyWrapper` or `BiometricVaultAuthenticator`, check on a device: create, unlock with

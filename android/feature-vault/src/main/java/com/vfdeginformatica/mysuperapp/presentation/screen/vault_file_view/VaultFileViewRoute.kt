@@ -4,6 +4,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
@@ -60,6 +61,10 @@ fun VaultFileViewRoute(
                     },
                     enabled = !state.isWorking,
                 ) { Icon(Icons.Default.Download, contentDescription = "Exportar cópia") }
+                IconButton(
+                    onClick = { viewModel.onEvent(VaultFileViewEvent.MoveRequested) },
+                    enabled = !state.isWorking,
+                ) { Icon(Icons.AutoMirrored.Filled.DriveFileMove, contentDescription = "Mover para outra pasta") }
                 IconButton(
                     onClick = { viewModel.onEvent(VaultFileViewEvent.RenameRequested) },
                     enabled = !state.isWorking,

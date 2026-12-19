@@ -1,6 +1,7 @@
 package com.vfdeginformatica.mysuperapp.presentation.screen.vault_file_view.contract
 
 import com.vfdeginformatica.mysuperapp.domain.model.VaultEntry
+import com.vfdeginformatica.mysuperapp.domain.model.VaultFolder
 import com.vfdeginformatica.mysuperapp.domain.model.VaultPreview
 
 data class VaultFileViewUiState(
@@ -12,6 +13,8 @@ data class VaultFileViewUiState(
     /** Texto em edição no diálogo de renomear; `null` = diálogo fechado. */
     val renameDraft: String? = null,
     val showDeleteConfirmation: Boolean = false,
+    /** Pastas do cofre enquanto o destino de "Mover para…" é escolhido; `null` = seletor fechado. */
+    val moveFolders: List<VaultFolder>? = null,
 )
 
 sealed interface VaultFileViewEvent {
@@ -25,6 +28,9 @@ sealed interface VaultFileViewEvent {
     data object DeleteRequested : VaultFileViewEvent
     data object DeleteConfirmed : VaultFileViewEvent
     data object DeleteDismissed : VaultFileViewEvent
+    data object MoveRequested : VaultFileViewEvent
+    data class MoveTargetPicked(val folderId: String?) : VaultFileViewEvent
+    data object MoveDismissed : VaultFileViewEvent
 }
 
 sealed interface VaultFileViewEffect {

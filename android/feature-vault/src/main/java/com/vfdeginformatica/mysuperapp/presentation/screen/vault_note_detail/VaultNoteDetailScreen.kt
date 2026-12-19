@@ -25,6 +25,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.vfdeginformatica.mysuperapp.domain.model.VaultTree
+import com.vfdeginformatica.mysuperapp.presentation.common.VaultFolderPickerDialog
 import com.vfdeginformatica.mysuperapp.presentation.screen.vault_note_detail.contract.VaultNoteDetailEvent
 import com.vfdeginformatica.mysuperapp.presentation.screen.vault_note_detail.contract.VaultNoteDetailUiState
 
@@ -59,6 +61,17 @@ fun VaultNoteDetailScreen(
                 }
             },
             dismissButton = { TextButton(onClick = { onEvent(VaultNoteDetailEvent.DeleteDismissed) }) { Text("Cancelar") } },
+        )
+    }
+    // Com o cofre bloqueado os nomes das pastas também saem da tela.
+    state.moveFolders?.takeUnless { state.isLocked }?.let { folders ->
+        VaultFolderPickerDialog(
+            title = "Mover para",
+            tree = VaultTree(folders),
+            currentId = state.folderId,
+            blockedIds = emptySet(),
+            onPick = { onEvent(VaultNoteDetailEvent.MoveTargetPicked(it)) },
+            onDismiss = { onEvent(VaultNoteDetailEvent.MoveDismissed) },
         )
     }
 

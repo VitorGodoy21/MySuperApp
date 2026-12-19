@@ -1,6 +1,7 @@
 package com.vfdeginformatica.mysuperapp.presentation.screen.vault_note_detail.contract
 
 import androidx.fragment.app.FragmentActivity
+import com.vfdeginformatica.mysuperapp.domain.model.VaultFolder
 
 data class VaultNoteDetailUiState(
     val id: String? = null,
@@ -16,6 +17,10 @@ data class VaultNoteDetailUiState(
     val isAuthenticating: Boolean = false,
     val showDiscardConfirmation: Boolean = false,
     val showDeleteConfirmation: Boolean = false,
+    /** Pasta em que a nota está (ou em que a nota nova será criada). */
+    val folderId: String? = null,
+    /** Pastas do cofre enquanto o destino de "Mover para…" é escolhido; `null` = seletor fechado. */
+    val moveFolders: List<VaultFolder>? = null,
 ) {
     val isDirty: Boolean get() = title != savedTitle || text != savedText
     val canSave: Boolean get() = isDirty && title.isNotBlank() && !isSaving && !isLoading && !isLocked
@@ -31,6 +36,9 @@ sealed interface VaultNoteDetailEvent {
     data object DeleteRequested : VaultNoteDetailEvent
     data object DeleteConfirmed : VaultNoteDetailEvent
     data object DeleteDismissed : VaultNoteDetailEvent
+    data object MoveRequested : VaultNoteDetailEvent
+    data class MoveTargetPicked(val folderId: String?) : VaultNoteDetailEvent
+    data object MoveDismissed : VaultNoteDetailEvent
     data class Unlock(val activity: FragmentActivity?) : VaultNoteDetailEvent
 }
 
