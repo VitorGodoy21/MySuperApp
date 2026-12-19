@@ -36,8 +36,8 @@ sealed interface FinancialEvent {
     data class OnCategoryFilterToggled(val categoryId: String) : FinancialEvent
     data object OnCategoryFilterCleared : FinancialEvent
     data class OnCardFilterChanged(val cardId: String?) : FinancialEvent
-    data class OnRecurringFilterChanged(val filter: NatureFilter) : FinancialEvent
-    data class OnInstallmentFilterChanged(val filter: NatureFilter) : FinancialEvent
+    /** Liga ou desliga um grupo de "Mostrar"; o último grupo visível não pode ser desligado. */
+    data class OnNatureToggled(val nature: TransactionNature) : FinancialEvent
     data class OnGroupByChanged(val groupBy: FilterGroupBy) : FinancialEvent
     data object OnClearFilters : FinancialEvent
 
@@ -79,11 +79,18 @@ enum class PaymentMethodFilter {
 }
 
 /**
- * Filtro por natureza (recorrentes ou parceladas): mostrar todas, só elas ou ocultá-las.
- * Em parceladas, [HIDE] oculta apenas as parcelas 2/N em diante.
+ * Grupos do filtro "Mostrar". Juntos cobrem todas as transações do mês, então ver só um
+ * deles é desligar os outros dois.
  */
-enum class NatureFilter {
-    ALL, ONLY, HIDE
+enum class TransactionNature {
+    /** Receitas e despesas recorrentes. */
+    RECURRING,
+
+    /** Parcelas 2/N em diante, de compras feitas em meses anteriores. */
+    OLDER_INSTALLMENT,
+
+    /** O que foi lançado no mês: avulsas, receitas pontuais e a 1ª parcela de compras parceladas. */
+    MONTH_ENTRY
 }
 
 enum class FilterGroupBy {

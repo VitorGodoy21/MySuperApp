@@ -76,7 +76,7 @@ import com.vfdeginformatica.mysuperapp.presentation.screen.financial.contract.Fi
 import com.vfdeginformatica.mysuperapp.presentation.screen.financial.contract.FinancialEvent
 import com.vfdeginformatica.mysuperapp.presentation.screen.financial.contract.FinancialTab
 import com.vfdeginformatica.mysuperapp.presentation.screen.financial.contract.FinancialUiState
-import com.vfdeginformatica.mysuperapp.presentation.screen.financial.contract.NatureFilter
+import com.vfdeginformatica.mysuperapp.presentation.screen.financial.contract.TransactionNature
 import com.vfdeginformatica.mysuperapp.presentation.screen.financial.contract.OTHERS_KEY
 import com.vfdeginformatica.mysuperapp.presentation.screen.financial.contract.PaymentMethodFilter
 import com.vfdeginformatica.mysuperapp.presentation.screen.financial.contract.PendingRecurringAction
@@ -648,11 +648,12 @@ private fun QuickFilterRow(
             label = { Text(if (count > 0) "Filtros ($count)" else "Filtros") },
             leadingIcon = { Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(18.dp)) }
         )
-        HideChip("Ocultar recorrentes", uiState.recurringFilter) {
-            onEvent(FinancialEvent.OnRecurringFilterChanged(it))
-        }
-        HideChip("Ocultar parcelas antigas", uiState.installmentFilter) {
-            onEvent(FinancialEvent.OnInstallmentFilterChanged(it))
+        HideChip("Ocultar recorrentes", TransactionNature.RECURRING, uiState, onEvent)
+        HideChip("Ocultar parcelas antigas", TransactionNature.OLDER_INSTALLMENT, uiState, onEvent)
+        if (TransactionNature.MONTH_ENTRY in uiState.hiddenNatures) {
+            ActiveFilterChip("Lançados no mês ocultos") {
+                onEvent(FinancialEvent.OnNatureToggled(TransactionNature.MONTH_ENTRY))
+            }
         }
 
         when (uiState.typeFilter) {
@@ -673,12 +674,7 @@ private fun QuickFilterRow(
                 onEvent(FinancialEvent.OnPaymentMethodFilterChanged(PaymentMethodFilter.ALL))
             }
         }
-        if (uiState.recurringFilter == NatureFilter.ONLY) {
-            ActiveFilterChip("Só recorrentes") { onEvent(FinancialEvent.OnRecurringFilterChanged(NatureFilter.ALL)) }
-        }
-        if (uiState.installmentFilter == NatureFilter.ONLY) {
-            ActiveFilterChip("Só parceladas") { onEvent(FinancialEvent.OnInstallmentFilterChanged(NatureFilter.ALL)) }
-        }
+
         uiState.cardFilterId?.let { cardId ->
             val bank = uiState.availableCards.find { it.id == cardId }?.bank ?: "Cartão"
             ActiveFilterChip(bank) { onEvent(FinancialEvent.OnCardFilterChanged(null)) }
@@ -701,13 +697,20 @@ private fun QuickFilterRow(
     }
 }
 
-/** Liga e desliga o "Ocultar" de uma natureza; desligar volta a mostrar todas. */
+/** Atalho do grupo "Mostrar" da folha: ligado = o grupo está oculto. */
 @Composable
-private fun HideChip(label: String, filter: NatureFilter, onChange: (NatureFilter) -> Unit) {
-    val hidden = filter == NatureFilter.HIDE
+private fun HideChip(
+    label: String,
+    nature: TransactionNature,
+    uiState: FinancialUiState,
+    onEvent: (FinancialEvent) -> Unit
+) {
+    val hidden = nature in uiState.hiddenNatures
     FilterChip(
         selected = hidden,
-        onClick = { onChange(if (hidden) NatureFilter.ALL else NatureFilter.HIDE) },
+        onClick = { onEvent(FinancialEvent.OnNatureToggled(nature)) },
+        // Ocultar o único grupo ainda visível deixaria a lista sempre vazia.
+        enabled = !uiState.isLastVisible(nature),
         label = { Text(label) },
         leadingIcon = if (hidden) {
             { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
@@ -835,19 +838,30 @@ private fun FilterSheet(
                         onSelect = { onEvent(FinancialEvent.OnPaymentMethodFilterChanged(it)) }
                     )
                 }
-                FilterSection("Recorrentes") {
-                    SegmentedChoice(
-                        options = natureOptions,
-                        selected = uiState.recurringFilter,
-                        onSelect = { onEvent(FinancialEvent.OnRecurringFilterChanged(it)) }
-                    )
-                }
-                FilterSection("Parceladas", hint = "Ocultar mantém a 1ª parcela das compras feitas no mês") {
-                    SegmentedChoice(
-                        options = natureOptions,
-                        selected = uiState.installmentFilter,
-                        onSelect = { onEvent(FinancialEvent.OnInstallmentFilterChanged(it)) }
-                    )
+                FilterSection(
+                    title = "Mostrar",
+                    hint = "Desligue um grupo para ocultá-lo. Parcelas antigas são da 2ª em diante; " +
+                        "a 1ª parcela de uma compra conta como lançada no mês."
+                ) {
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        natureLabels.forEach { (nature, label) ->
+                            val visible = nature !in uiState.hiddenNatures
+                            FilterChip(
+                                selected = visible,
+                                onClick = { onEvent(FinancialEvent.OnNatureToggled(nature)) },
+                                enabled = !uiState.isLastVisible(nature),
+                                label = { Text(label) },
+                                leadingIcon = if (visible) {
+                                    { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                                } else {
+                                    null
+                                }
+                            )
+                        }
+                    }
                 }
                 FilterSection(
                     title = if (uiState.categoryFilterIds.isEmpty()) {
@@ -924,10 +938,10 @@ private fun FilterSheet(
     }
 }
 
-private val natureOptions = listOf(
-    NatureFilter.ALL to "Todas",
-    NatureFilter.ONLY to "Só",
-    NatureFilter.HIDE to "Ocultar"
+private val natureLabels = listOf(
+    TransactionNature.RECURRING to "Recorrentes",
+    TransactionNature.OLDER_INSTALLMENT to "Parcelas antigas",
+    TransactionNature.MONTH_ENTRY to "Lançados no mês"
 )
 
 @Composable

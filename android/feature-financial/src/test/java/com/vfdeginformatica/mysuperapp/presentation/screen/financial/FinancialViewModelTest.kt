@@ -22,7 +22,7 @@ import com.vfdeginformatica.mysuperapp.presentation.screen.financial.contract.Fi
 import com.vfdeginformatica.mysuperapp.presentation.screen.financial.contract.FinancialEffect
 import com.vfdeginformatica.mysuperapp.presentation.screen.financial.contract.FinancialEvent
 import com.vfdeginformatica.mysuperapp.presentation.screen.financial.contract.FinancialTab
-import com.vfdeginformatica.mysuperapp.presentation.screen.financial.contract.NatureFilter
+import com.vfdeginformatica.mysuperapp.presentation.screen.financial.contract.TransactionNature
 import com.vfdeginformatica.mysuperapp.presentation.screen.financial.contract.PaymentMethodFilter
 import com.vfdeginformatica.mysuperapp.presentation.screen.financial.contract.TransactionTypeFilter
 import kotlinx.coroutines.Dispatchers
@@ -262,8 +262,8 @@ class FinancialViewModelTest {
         vm.onEvent(FinancialEvent.OnPaymentMethodFilterChanged(PaymentMethodFilter.CREDIT))
         vm.onEvent(FinancialEvent.OnCategoryFilterToggled("food"))
         vm.onEvent(FinancialEvent.OnCardFilterChanged("c1"))
-        vm.onEvent(FinancialEvent.OnRecurringFilterChanged(NatureFilter.HIDE))
-        vm.onEvent(FinancialEvent.OnInstallmentFilterChanged(NatureFilter.ONLY))
+        vm.onEvent(FinancialEvent.OnNatureToggled(TransactionNature.RECURRING))
+        vm.onEvent(FinancialEvent.OnNatureToggled(TransactionNature.OLDER_INSTALLMENT))
         vm.onEvent(FinancialEvent.OnGroupByChanged(FilterGroupBy.CARD))
         assertTrue(vm.uiState.value.hasActiveFilters)
 
@@ -275,8 +275,7 @@ class FinancialViewModelTest {
         assertEquals(PaymentMethodFilter.ALL, state.paymentMethodFilter)
         assertTrue(state.categoryFilterIds.isEmpty())
         assertNull(state.cardFilterId)
-        assertEquals(NatureFilter.ALL, state.recurringFilter)
-        assertEquals(NatureFilter.ALL, state.installmentFilter)
+        assertTrue(state.hiddenNatures.isEmpty())
         assertEquals(FilterGroupBy.NONE, state.groupBy)
     }
 
@@ -307,19 +306,40 @@ class FinancialViewModelTest {
         vm.onEvent(FinancialEvent.OnFilterSheetOpened)
         assertTrue(vm.uiState.value.isFilterSheetOpen)
         vm.onEvent(FinancialEvent.OnCategoryFilterToggled("food"))
-        vm.onEvent(FinancialEvent.OnRecurringFilterChanged(NatureFilter.HIDE))
+        vm.onEvent(FinancialEvent.OnNatureToggled(TransactionNature.RECURRING))
         vm.onEvent(FinancialEvent.OnFilterSheetDismissed)
         advanceUntilIdle()
 
         val state = vm.uiState.value
         assertFalse(state.isFilterSheetOpen)
         assertEquals(setOf("food"), state.categoryFilterIds)
-        assertEquals(NatureFilter.HIDE, state.recurringFilter)
+        assertEquals(setOf(TransactionNature.RECURRING), state.hiddenNatures)
         assertEquals(2, state.activeFilterCount)
         assertEquals(1, repo.monthQueries)
 
-        vm.onEvent(FinancialEvent.OnRecurringFilterChanged(NatureFilter.ALL))
+        vm.onEvent(FinancialEvent.OnNatureToggled(TransactionNature.RECURRING))
         assertEquals(1, vm.uiState.value.activeFilterCount)
+    }
+
+    @Test
+    fun `the last visible group cannot be turned off`() = runTest {
+        val vm = buildViewModel(CountingTransactionRepository())
+        advanceUntilIdle()
+
+        vm.onEvent(FinancialEvent.OnNatureToggled(TransactionNature.RECURRING))
+        vm.onEvent(FinancialEvent.OnNatureToggled(TransactionNature.OLDER_INSTALLMENT))
+        vm.onEvent(FinancialEvent.OnNatureToggled(TransactionNature.MONTH_ENTRY))
+        assertEquals(
+            setOf(TransactionNature.RECURRING, TransactionNature.OLDER_INSTALLMENT),
+            vm.uiState.value.hiddenNatures
+        )
+
+        vm.onEvent(FinancialEvent.OnNatureToggled(TransactionNature.RECURRING))
+        vm.onEvent(FinancialEvent.OnNatureToggled(TransactionNature.MONTH_ENTRY))
+        assertEquals(
+            setOf(TransactionNature.OLDER_INSTALLMENT, TransactionNature.MONTH_ENTRY),
+            vm.uiState.value.hiddenNatures
+        )
     }
 
     @Test

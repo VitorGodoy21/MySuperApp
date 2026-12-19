@@ -59,7 +59,7 @@ class FinancialUiStateTest {
 
     @Test
     fun `month totals ignore filters`() {
-        val state = base.copy(typeFilter = TransactionTypeFilter.INCOME, recurringFilter = NatureFilter.ONLY)
+        val state = base.copy(typeFilter = TransactionTypeFilter.INCOME, hiddenNatures = setOf(TransactionNature.RECURRING))
         assertEquals(5000.0, state.totalIncome, 0.001)
         assertEquals(850.0, state.totalExpense, 0.001)
         assertEquals(4500.0, state.balance, 0.001)
@@ -292,21 +292,34 @@ class FinancialUiStateTest {
         assertFalse(base.copy(searchQuery = "  ").hasActiveFilters)
     }
 
-    @Test
-    fun `recurring only includes recurring incomes`() {
-        val state = base.copy(recurringFilter = NatureFilter.ONLY)
-        assertEquals(setOf("salary", "netflix"), state.filteredTransactions.map { it.id }.toSet())
-    }
+    private val older = tx(
+        "fridge 4/12", 150.0, paymentMethod = "CREDIT", installments = 12, installmentGroupId = "g3", installmentNumber = 4
+    )
+    private val first = tx(
+        "sofa 1/5", 200.0, paymentMethod = "CREDIT", installments = 5, installmentGroupId = "g2", installmentNumber = 1
+    )
+    private val mixed = base.copy(transactions = sample + listOf(first, older))
 
     @Test
-    fun `installments only`() {
-        val state = base.copy(installmentFilter = NatureFilter.ONLY)
-        assertEquals(listOf("tv"), state.filteredTransactions.map { it.id })
+    fun `every transaction belongs to exactly one group`() {
+        assertEquals(
+            mapOf(
+                "salary" to TransactionNature.RECURRING,
+                "netflix" to TransactionNature.RECURRING,
+                "fridge 4/12" to TransactionNature.OLDER_INSTALLMENT,
+                // 1ª parcela e parcela sem número (dado antigo) são lançamentos do mês
+                "sofa 1/5" to TransactionNature.MONTH_ENTRY,
+                "tv" to TransactionNature.MONTH_ENTRY,
+                "market" to TransactionNature.MONTH_ENTRY,
+                "cash" to TransactionNature.MONTH_ENTRY
+            ),
+            mixed.transactions.associate { it.id to it.nature }
+        )
     }
 
     @Test
     fun `hiding recurring removes recurring expenses and incomes from list and totals`() {
-        val state = base.copy(recurringFilter = NatureFilter.HIDE)
+        val state = base.copy(hiddenNatures = setOf(TransactionNature.RECURRING))
         assertEquals(setOf("tv", "market", "cash"), state.filteredTransactions.map { it.id }.toSet())
         assertEquals(0.0, state.filteredIncome, 0.001)
         assertEquals(800.0, state.filteredExpense, 0.001)
@@ -314,46 +327,34 @@ class FinancialUiStateTest {
     }
 
     @Test
-    fun `hiding installments keeps the first one and purchases without a number`() {
-        val state = base.copy(
-            transactions = sample + listOf(
-                tx("sofa 1/5", 200.0, paymentMethod = "CREDIT", installments = 5, installmentGroupId = "g2", installmentNumber = 1),
-                tx("fridge 4/12", 150.0, paymentMethod = "CREDIT", installments = 12, installmentGroupId = "g3", installmentNumber = 4)
-            ),
-            installmentFilter = NatureFilter.HIDE
-        )
-        val ids = state.filteredTransactions.map { it.id }.toSet()
-        assertTrue("a 1ª parcela é uma compra do mês", "sofa 1/5" in ids)
-        assertTrue("parcela sem número conta como primeira", "tv" in ids)
-        assertFalse("fridge 4/12" in ids)
-        assertEquals(
-            setOf("tv", "sofa 1/5", "fridge 4/12"),
-            state.copy(installmentFilter = NatureFilter.ONLY).filteredTransactions.map { it.id }.toSet()
-        )
+    fun `hiding recurring and older installments leaves what was added in the month`() {
+        val state = mixed.copy(hiddenNatures = setOf(TransactionNature.RECURRING, TransactionNature.OLDER_INSTALLMENT))
+        assertEquals(setOf("tv", "market", "cash", "sofa 1/5"), state.filteredTransactions.map { it.id }.toSet())
     }
 
     @Test
-    fun `hiding both leaves only what was added in the month`() {
-        val state = base.copy(
-            transactions = sample + tx("fridge 4/12", 150.0, paymentMethod = "CREDIT", installments = 12, installmentGroupId = "g3", installmentNumber = 4),
-            recurringFilter = NatureFilter.HIDE,
-            installmentFilter = NatureFilter.HIDE
+    fun `seeing only one group is turning the other two off`() {
+        val onlyRecurring = mixed.copy(
+            hiddenNatures = setOf(TransactionNature.OLDER_INSTALLMENT, TransactionNature.MONTH_ENTRY)
         )
-        assertEquals(setOf("tv", "market", "cash"), state.filteredTransactions.map { it.id }.toSet())
+        assertEquals(setOf("salary", "netflix"), onlyRecurring.filteredTransactions.map { it.id }.toSet())
+        val onlyOlder = mixed.copy(hiddenNatures = setOf(TransactionNature.RECURRING, TransactionNature.MONTH_ENTRY))
+        assertEquals(listOf("fridge 4/12"), onlyOlder.filteredTransactions.map { it.id })
+        assertTrue(onlyOlder.isLastVisible(TransactionNature.OLDER_INSTALLMENT))
+        assertFalse(onlyOlder.isLastVisible(TransactionNature.RECURRING))
+        assertFalse(mixed.isLastVisible(TransactionNature.RECURRING))
     }
 
     @Test
-    fun `active filter count ignores search and grouping and counts categories once`() {
+    fun `active filter count ignores search and grouping and counts groups and categories once`() {
         assertEquals(0, base.copy(searchQuery = "x", groupBy = FilterGroupBy.CARD).activeFilterCount)
         val state = base.copy(
             typeFilter = TransactionTypeFilter.EXPENSE,
             categoryFilterIds = setOf("food", "home"),
-            recurringFilter = NatureFilter.HIDE,
-            installmentFilter = NatureFilter.ONLY
+            hiddenNatures = setOf(TransactionNature.RECURRING, TransactionNature.OLDER_INSTALLMENT)
         )
-        assertEquals(4, state.activeFilterCount)
+        assertEquals(3, state.activeFilterCount)
     }
-
     @Test
     fun `combined filters and filtered totals`() {
         val state = base.copy(

@@ -48,8 +48,8 @@ data class FinancialUiState(
     val paymentMethodFilter: PaymentMethodFilter = PaymentMethodFilter.ALL,
     val categoryFilterIds: Set<String> = emptySet(),
     val cardFilterId: String? = null,
-    val recurringFilter: NatureFilter = NatureFilter.ALL,
-    val installmentFilter: NatureFilter = NatureFilter.ALL,
+    /** Grupos desligados em "Mostrar"; vazio = tudo visível. Nunca contém os três. */
+    val hiddenNatures: Set<TransactionNature> = emptySet(),
     val groupBy: FilterGroupBy = FilterGroupBy.NONE,
     // Transação em edição (dialog)
     val editingTransaction: Transaction? = null,
@@ -197,9 +197,12 @@ data class FinancialUiState(
             paymentMethodFilter != PaymentMethodFilter.ALL,
             categoryFilterIds.isNotEmpty(),
             cardFilterId != null,
-            recurringFilter != NatureFilter.ALL,
-            installmentFilter != NatureFilter.ALL
+            hiddenNatures.isNotEmpty()
         ).count { it }
+
+    /** Desligar [nature] deixaria a lista sem nenhum grupo visível. */
+    fun isLastVisible(nature: TransactionNature): Boolean =
+        nature !in hiddenNatures && hiddenNatures.size == TransactionNature.entries.size - 1
 
     val hasActiveFilters: Boolean
         get() = searchQuery.isNotBlank() || activeFilterCount > 0
@@ -230,19 +233,8 @@ data class FinancialUiState(
                 val matchesCategory = categoryFilterIds.isEmpty() ||
                         t.categoryIds.any { it in categoryFilterIds }
                 val matchesCard = cardFilterId == null || t.cardId == cardFilterId
-                val matchesRecurring = when (recurringFilter) {
-                    NatureFilter.ALL -> true
-                    NatureFilter.ONLY -> t.isRecurring
-                    NatureFilter.HIDE -> !t.isRecurring
-                }
-                // Ocultar tira só as parcelas de compras anteriores; a 1/N é uma compra do mês
-                val matchesInstallments = when (installmentFilter) {
-                    NatureFilter.ALL -> true
-                    NatureFilter.ONLY -> t.isInstallment
-                    NatureFilter.HIDE -> !t.isLaterInstallment
-                }
                 matchesSearch && matchesType && matchesPayment && matchesCategory &&
-                        matchesCard && matchesRecurring && matchesInstallments
+                        matchesCard && t.nature !in hiddenNatures
             }
         }
 
@@ -283,6 +275,13 @@ const val OTHERS_KEY = "__others__"
 private val Transaction.isInstallment: Boolean
     get() = (installments ?: 0) > 1 || installmentGroupId != null
 
-/** Parcela 2/N em diante. Sem número (dado antigo) conta como a primeira. */
-private val Transaction.isLaterInstallment: Boolean
-    get() = isInstallment && (installmentNumber ?: 1) > 1
+/**
+ * Cada transação pertence a exatamente um grupo de "Mostrar". Parcela sem número (dado antigo)
+ * conta como a primeira e, como a 1/N, é um lançamento do mês.
+ */
+val Transaction.nature: TransactionNature
+    get() = when {
+        isRecurring -> TransactionNature.RECURRING
+        isInstallment && (installmentNumber ?: 1) > 1 -> TransactionNature.OLDER_INSTALLMENT
+        else -> TransactionNature.MONTH_ENTRY
+    }

@@ -20,7 +20,7 @@ import com.vfdeginformatica.mysuperapp.presentation.screen.financial.contract.Fi
 import com.vfdeginformatica.mysuperapp.presentation.screen.financial.contract.FinancialEffect
 import com.vfdeginformatica.mysuperapp.presentation.screen.financial.contract.FinancialEvent
 import com.vfdeginformatica.mysuperapp.presentation.screen.financial.contract.FinancialUiState
-import com.vfdeginformatica.mysuperapp.presentation.screen.financial.contract.NatureFilter
+
 import com.vfdeginformatica.mysuperapp.presentation.screen.financial.contract.PaymentMethodFilter
 import com.vfdeginformatica.mysuperapp.presentation.screen.financial.contract.PendingRecurringAction
 import com.vfdeginformatica.mysuperapp.presentation.screen.financial.contract.TransactionTypeFilter
@@ -226,12 +226,14 @@ class FinancialViewModel @Inject constructor(
                 _uiState.update { it.copy(cardFilterId = event.cardId) }
             }
 
-            is FinancialEvent.OnRecurringFilterChanged -> {
-                _uiState.update { it.copy(recurringFilter = event.filter) }
-            }
-
-            is FinancialEvent.OnInstallmentFilterChanged -> {
-                _uiState.update { it.copy(installmentFilter = event.filter) }
+            is FinancialEvent.OnNatureToggled -> {
+                _uiState.update {
+                    when {
+                        event.nature in it.hiddenNatures -> it.copy(hiddenNatures = it.hiddenNatures - event.nature)
+                        it.isLastVisible(event.nature) -> it
+                        else -> it.copy(hiddenNatures = it.hiddenNatures + event.nature)
+                    }
+                }
             }
 
             is FinancialEvent.OnGroupByChanged -> {
@@ -246,8 +248,7 @@ class FinancialViewModel @Inject constructor(
                         paymentMethodFilter = PaymentMethodFilter.ALL,
                         categoryFilterIds = emptySet(),
                         cardFilterId = null,
-                        recurringFilter = NatureFilter.ALL,
-                        installmentFilter = NatureFilter.ALL,
+                        hiddenNatures = emptySet(),
                         groupBy = FilterGroupBy.NONE
                     )
                 }
