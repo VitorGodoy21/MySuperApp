@@ -1,3 +1,11 @@
-<?xml version="1.0" encoding="utf-8"?>
-<manifest />
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- "Usar minha localização" ao definir o local manual de uma leitura de QR Code.
+         Só em primeiro plano e a pedido do usuário; nenhuma posição do aparelho é guardada além
+         do ponto que ele decide salvar. Vale para os dois apps que usam este módulo. -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-feature android:name="android.hardware.location" android:required="false" />
+    <uses-feature android:name="android.hardware.location.gps" android:required="false" />
+
+</manifest>

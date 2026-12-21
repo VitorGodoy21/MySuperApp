@@ -14,11 +14,14 @@ import com.vfdeginformatica.mysuperapp.domain.model.withManualLocation
 import com.vfdeginformatica.mysuperapp.domain.model.withManualLocations
 import com.vfdeginformatica.mysuperapp.domain.model.withoutManualLocation
 import com.vfdeginformatica.mysuperapp.domain.repository.AddressGeocoder
+import com.vfdeginformatica.mysuperapp.domain.repository.DeviceLocationProvider
+import com.vfdeginformatica.mysuperapp.domain.repository.DeviceLocationResult
 import com.vfdeginformatica.mysuperapp.domain.repository.QrCodeAccessLogRepository
 import com.vfdeginformatica.mysuperapp.domain.repository.ScanLocationRepository
 import com.vfdeginformatica.mysuperapp.domain.use_case.qrcode.DeleteAccessLogUseCase
 import com.vfdeginformatica.mysuperapp.domain.use_case.qrcode.DescribePositionUseCase
 import com.vfdeginformatica.mysuperapp.domain.use_case.qrcode.GetAccessLogsWithLocationsUseCase
+import com.vfdeginformatica.mysuperapp.domain.use_case.qrcode.GetDeviceLocationUseCase
 import com.vfdeginformatica.mysuperapp.domain.use_case.qrcode.GetScanLocationOverridesUseCase
 import com.vfdeginformatica.mysuperapp.domain.use_case.qrcode.RemoveScanLocationUseCase
 import com.vfdeginformatica.mysuperapp.domain.use_case.qrcode.SearchAddressUseCase
@@ -182,8 +185,18 @@ class ScanLocationTest {
         }
     }
 
+    private class FakeDevice : DeviceLocationProvider {
+        var result: DeviceLocationResult = DeviceLocationResult.Unavailable
+        var requests = 0
+        override suspend fun current(): DeviceLocationResult {
+            requests++
+            return result
+        }
+    }
+
     private val rules = FakeRules()
     private val geocoder = FakeGeocoder()
+    private val device = FakeDevice()
 
     @Test
     fun `setting a place stores the rule under the scan's point and switching to fixed replaces it`() = runTest(dispatcher) {
@@ -223,8 +236,65 @@ class ScanLocationTest {
     private fun screen(source: FakeLogs = FakeLogs(logs)) = AccessLogMapViewModel(
         GetAccessLogsWithLocationsUseCase(source), DeleteAccessLogUseCase(source),
         GetScanLocationOverridesUseCase(rules), SetScanLocationUseCase(rules), RemoveScanLocationUseCase(rules),
-        SearchAddressUseCase(geocoder), DescribePositionUseCase(geocoder),
+        SearchAddressUseCase(geocoder), DescribePositionUseCase(geocoder), GetDeviceLocationUseCase(device),
     )
+
+    @Test
+    fun `owner standing at the place uses the phone position, gets the address and saves it`() = runTest(dispatcher) {
+        val vm = screen()
+        vm.onEvent(AccessLogMapEvent.OnLoadAccessLogs("qr1"))
+        advanceUntilIdle()
+        vm.onEvent(AccessLogMapEvent.OnEditLocation(unknown))
+
+        device.result = DeviceLocationResult.Found(-23.5614, -46.6558)
+        vm.onEvent(AccessLogMapEvent.OnUseDeviceLocation)
+        assertTrue(vm.uiState.value.locationPicker?.isLocating == true)
+        assertFalse("nada é salvo nem buscado enquanto a posição não chega", vm.uiState.value.locationPicker?.canSave == true)
+        vm.onEvent(AccessLogMapEvent.OnUseDeviceLocation)
+        advanceUntilIdle()
+        val located = checkNotNull(vm.uiState.value.locationPicker)
+        assertEquals(1, device.requests)
+        assertFalse(located.isLocating)
+        assertEquals(-23.5614, located.latitude)
+        assertEquals(-46.6558, located.longitude)
+        assertEquals("o mapa vai até onde o aparelho está", 1, located.cameraMoves)
+        assertEquals("Rua das Flores, 10", located.address)
+
+        vm.onEvent(AccessLogMapEvent.OnSaveLocation)
+        advanceUntilIdle()
+        val saved = rules.stored.getValue(ScanLocation.KEY_NONE)
+        assertEquals(-23.5614, saved.latitude, 0.0)
+        assertEquals(-46.6558, saved.longitude, 0.0)
+        assertEquals("Rua das Flores, 10", saved.address)
+    }
+
+    @Test
+    fun `when the phone position is not available the pin stays and the owner is told why`() = runTest(dispatcher) {
+        val vm = screen()
+        vm.onEvent(AccessLogMapEvent.OnLoadAccessLogs("qr1"))
+        advanceUntilIdle()
+        vm.onEvent(AccessLogMapEvent.OnEditLocation(sameA))
+
+        val expected = listOf(
+            DeviceLocationResult.Disabled to "desligada",
+            DeviceLocationResult.Unavailable to "Não foi possível obter",
+            DeviceLocationResult.PermissionDenied to "Sem permissão",
+        )
+        expected.forEach { (result, text) ->
+            device.result = result
+            vm.onEvent(AccessLogMapEvent.OnUseDeviceLocation)
+            advanceUntilIdle()
+            val picker = checkNotNull(vm.uiState.value.locationPicker)
+            assertTrue("$result -> ${picker.message}", picker.message.orEmpty().contains(text))
+            assertFalse(picker.isLocating)
+            assertEquals(-23.5475, picker.latitude)
+            assertEquals(0, picker.cameraMoves)
+        }
+
+        vm.onEvent(AccessLogMapEvent.OnLocationPermissionDenied)
+        assertTrue(vm.uiState.value.locationPicker?.message.orEmpty().contains("Sem permissão"))
+        assertEquals("negar a permissão não consulta o aparelho", 3, device.requests)
+    }
 
     @Test
     fun `owner searches an address, saves it and the matching scans move on the map and in the city list`() = runTest(dispatcher) {

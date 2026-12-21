@@ -11,7 +11,9 @@ import com.vfdeginformatica.mysuperapp.domain.model.ScanLocationScope
 import com.vfdeginformatica.mysuperapp.domain.model.withManualLocations
 import com.vfdeginformatica.mysuperapp.domain.use_case.qrcode.DeleteAccessLogUseCase
 import com.vfdeginformatica.mysuperapp.domain.use_case.qrcode.DescribePositionUseCase
+import com.vfdeginformatica.mysuperapp.domain.repository.DeviceLocationResult
 import com.vfdeginformatica.mysuperapp.domain.use_case.qrcode.GetAccessLogsWithLocationsUseCase
+import com.vfdeginformatica.mysuperapp.domain.use_case.qrcode.GetDeviceLocationUseCase
 import com.vfdeginformatica.mysuperapp.domain.use_case.qrcode.GetScanLocationOverridesUseCase
 import com.vfdeginformatica.mysuperapp.domain.use_case.qrcode.RemoveScanLocationUseCase
 import com.vfdeginformatica.mysuperapp.domain.use_case.qrcode.SearchAddressUseCase
@@ -41,7 +43,8 @@ class AccessLogMapViewModel @Inject constructor(
     private val setScanLocationUseCase: SetScanLocationUseCase,
     private val removeScanLocationUseCase: RemoveScanLocationUseCase,
     private val searchAddressUseCase: SearchAddressUseCase,
-    private val describePositionUseCase: DescribePositionUseCase
+    private val describePositionUseCase: DescribePositionUseCase,
+    private val getDeviceLocationUseCase: GetDeviceLocationUseCase
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AccessLogMapUiState())
@@ -105,6 +108,10 @@ class AccessLogMapViewModel @Inject constructor(
 
             AccessLogMapEvent.OnSearchLocation -> searchLocation()
 
+            AccessLogMapEvent.OnUseDeviceLocation -> useDeviceLocation()
+
+            AccessLogMapEvent.OnLocationPermissionDenied -> updatePicker { it.copy(message = LOCATION_PERMISSION_MESSAGE) }
+
             is AccessLogMapEvent.OnLocationPinMoved -> movePin(event.latitude, event.longitude)
 
             is AccessLogMapEvent.OnLocationApplyToAllChanged -> updatePicker { it.copy(applyToAll = event.applyToAll) }
@@ -160,7 +167,7 @@ class AccessLogMapViewModel @Inject constructor(
 
     private fun searchLocation() {
         val picker = _uiState.value.locationPicker ?: return
-        if (picker.isSearching || picker.isSaving) return
+        if (picker.isBusy) return
         if (picker.query.isBlank()) {
             updatePicker { it.copy(message = "Digite um endereço para buscar.") }
             return
@@ -191,12 +198,35 @@ class AccessLogMapViewModel @Inject constructor(
         }
     }
 
-    private fun movePin(latitude: Double, longitude: Double) {
+    private fun useDeviceLocation() {
+        val picker = _uiState.value.locationPicker ?: return
+        if (picker.isBusy) return
+        describeJob?.cancel()
+        updatePicker { it.copy(isLocating = true, message = null) }
+        viewModelScope.launch {
+            val result = getDeviceLocationUseCase()
+            updatePicker { it.copy(isLocating = false) }
+            when (result) {
+                is DeviceLocationResult.Found -> movePin(result.latitude, result.longitude, centerCamera = true)
+                DeviceLocationResult.Disabled ->
+                    updatePicker { it.copy(message = "A localização do aparelho está desligada. Ative-a e tente de novo.") }
+                DeviceLocationResult.PermissionDenied -> updatePicker { it.copy(message = LOCATION_PERMISSION_MESSAGE) }
+                DeviceLocationResult.Unavailable -> updatePicker {
+                    it.copy(message = "Não foi possível obter sua localização agora. Tente em local aberto ou marque o ponto no mapa.")
+                }
+            }
+        }
+    }
+
+    private fun movePin(latitude: Double, longitude: Double, centerCamera: Boolean = false) {
         val picker = _uiState.value.locationPicker ?: return
         if (picker.isSaving || !ScanLocation.isValidPosition(latitude, longitude)) return
         // O endereço antigo não vale para o novo ponto; o novo chega em seguida, se houver.
         updatePicker {
-            it.copy(latitude = latitude, longitude = longitude, address = "", city = "", region = "", country = "", message = null)
+            it.copy(
+                latitude = latitude, longitude = longitude, address = "", city = "", region = "", country = "", message = null,
+                cameraMoves = if (centerCamera) it.cameraMoves + 1 else it.cameraMoves
+            )
         }
         describeJob?.cancel()
         describeJob = viewModelScope.launch {
@@ -296,6 +326,11 @@ class AccessLogMapViewModel @Inject constructor(
                 sendEffect(AccessLogMapEffect.ShowError(e.message ?: "Erro ao carregar acessos"))
             }
         }
+    }
+
+    private companion object {
+        const val LOCATION_PERMISSION_MESSAGE =
+            "Sem permissão de localização. Autorize nas configurações do app ou marque o ponto no mapa."
     }
 
     private fun sendEffect(effect: AccessLogMapEffect) {

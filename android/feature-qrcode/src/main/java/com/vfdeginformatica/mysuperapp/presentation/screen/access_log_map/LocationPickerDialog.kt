@@ -1,5 +1,9 @@
 package com.vfdeginformatica.mysuperapp.presentation.screen.access_log_map
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,6 +19,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -22,6 +27,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -31,11 +37,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.ContextCompat
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
@@ -51,6 +59,7 @@ import com.vfdeginformatica.mysuperapp.presentation.screen.access_log_map.contra
 import java.util.Locale
 
 private val BrazilCenter = LatLng(-15.7942, -47.8822)
+private val LocationPermissions = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
 
 /**
  * Escolha do local manual de uma leitura: busca por endereço e pino ajustável no mapa. O que for
@@ -63,6 +72,20 @@ internal fun LocationPickerDialog(
     onEvent: (AccessLogMapEvent) -> Unit,
 ) {
     val dismiss = { onEvent(AccessLogMapEvent.OnDismissLocationPicker) }
+    val context = LocalContext.current
+    // Qualquer uma das duas permissões basta: a aproximada dá um ponto de partida para ajustar.
+    val permissionRequest = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        onEvent(
+            if (result.values.any { it }) AccessLogMapEvent.OnUseDeviceLocation else AccessLogMapEvent.OnLocationPermissionDenied
+        )
+    }
+    val useDeviceLocation = {
+        if (LocationPermissions.any { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }) {
+            onEvent(AccessLogMapEvent.OnUseDeviceLocation)
+        } else {
+            permissionRequest.launch(LocationPermissions)
+        }
+    }
     Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(
@@ -97,12 +120,27 @@ internal fun LocationPickerDialog(
                     )
                     Button(
                         onClick = { onEvent(AccessLogMapEvent.OnSearchLocation) },
-                        enabled = !state.isSearching && !state.isSaving
+                        enabled = !state.isBusy
                     ) {
                         Text("Buscar")
                     }
                 }
-                if (state.isSearching) {
+                // Para quem está no local e não sabe o endereço.
+                OutlinedButton(
+                    onClick = useDeviceLocation,
+                    enabled = !state.isBusy,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .padding(top = 8.dp)
+                ) {
+                    Icon(Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(
+                        text = if (state.isLocating) "Obtendo sua localização…" else "Usar minha localização",
+                        modifier = Modifier.padding(start = 8.dp)
+                    )
+                }
+                if (state.isSearching || state.isLocating) {
                     LinearProgressIndicator(
                         Modifier
                             .fillMaxWidth()

@@ -46,13 +46,16 @@ data class LocationPickerState(
     /** `true` = vale para todas as leituras do QR; `false` = só para a mesma posição aproximada. */
     val applyToAll: Boolean = false,
     val isSearching: Boolean = false,
+    /** Esperando a posição atual do aparelho ("Usar minha localização"). */
+    val isLocating: Boolean = false,
     val isSaving: Boolean = false,
     val message: String? = null,
     /** Muda quando o mapa deve ir até o pino (resultado de busca), não a cada toque no mapa. */
     val cameraMoves: Int = 0,
 ) {
     val hasPosition: Boolean get() = latitude != null && longitude != null
-    val canSave: Boolean get() = hasPosition && !isSaving && !isSearching
+    val isBusy: Boolean get() = isSearching || isLocating || isSaving
+    val canSave: Boolean get() = hasPosition && !isBusy
 }
 
 enum class MapViewMode {
@@ -75,6 +78,10 @@ sealed interface AccessLogMapEvent {
     data class OnEditLocation(val log: AccessLog) : AccessLogMapEvent
     data class OnLocationQueryChanged(val query: String) : AccessLogMapEvent
     data object OnSearchLocation : AccessLogMapEvent
+
+    /** Põe o pino onde o aparelho está agora (a permissão já foi concedida). */
+    data object OnUseDeviceLocation : AccessLogMapEvent
+    data object OnLocationPermissionDenied : AccessLogMapEvent
     data class OnLocationPinMoved(val latitude: Double, val longitude: Double) : AccessLogMapEvent
     data class OnLocationApplyToAllChanged(val applyToAll: Boolean) : AccessLogMapEvent
     data object OnSaveLocation : AccessLogMapEvent

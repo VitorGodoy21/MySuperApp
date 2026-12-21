@@ -7,6 +7,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.storage.FirebaseStorage
 import com.vfdeginformatica.mysuperapp.data.local.AndroidAddressGeocoder
+import com.vfdeginformatica.mysuperapp.data.local.AndroidDeviceLocationProvider
 import com.vfdeginformatica.mysuperapp.data.local.datasource.AndroidSecurityLockClock
 import com.vfdeginformatica.mysuperapp.data.local.datasource.SecurityLockClock
 import com.vfdeginformatica.mysuperapp.data.local.datasource.SecurityLockLocalStorage
@@ -30,6 +31,7 @@ import com.vfdeginformatica.mysuperapp.data.remote.datasource.SpotifyRemoteDaoIm
 import com.vfdeginformatica.mysuperapp.data.remote.datasource.UserRemoteDao
 import com.vfdeginformatica.mysuperapp.data.remote.datasource.UserRemoteDaoImpl
 import com.vfdeginformatica.mysuperapp.domain.repository.AddressGeocoder
+import com.vfdeginformatica.mysuperapp.domain.repository.DeviceLocationProvider
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -80,6 +82,11 @@ object SharedDaoModule {
     @Singleton
     fun provideAddressGeocoder(@ApplicationContext context: Context): AddressGeocoder =
         AndroidAddressGeocoder(context)
+
+    @Provides
+    @Singleton
+    fun provideDeviceLocationProvider(@ApplicationContext context: Context): DeviceLocationProvider =
+        AndroidDeviceLocationProvider(context)
 
     @Provides
     @Singleton

@@ -9,6 +9,8 @@ import com.vfdeginformatica.mysuperapp.domain.model.locationKey
 import com.vfdeginformatica.mysuperapp.domain.model.originalLatitude
 import com.vfdeginformatica.mysuperapp.domain.model.originalLongitude
 import com.vfdeginformatica.mysuperapp.domain.repository.AddressGeocoder
+import com.vfdeginformatica.mysuperapp.domain.repository.DeviceLocationProvider
+import com.vfdeginformatica.mysuperapp.domain.repository.DeviceLocationResult
 import com.vfdeginformatica.mysuperapp.domain.repository.ScanLocationRepository
 import javax.inject.Inject
 
@@ -57,6 +59,11 @@ class RemoveScanLocationUseCase @Inject constructor(private val repository: Scan
 
 class SearchAddressUseCase @Inject constructor(private val geocoder: AddressGeocoder) {
     suspend operator fun invoke(query: String): GeocodedPlace? = geocoder.search(query)
+}
+
+/** Posição atual do aparelho, para quem está no local e não sabe o endereço. */
+class GetDeviceLocationUseCase @Inject constructor(private val provider: DeviceLocationProvider) {
+    suspend operator fun invoke(): DeviceLocationResult = provider.current()
 }
 
 class DescribePositionUseCase @Inject constructor(private val geocoder: AddressGeocoder) {
