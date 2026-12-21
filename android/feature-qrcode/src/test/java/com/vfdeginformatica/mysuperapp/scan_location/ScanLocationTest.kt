@@ -127,6 +127,25 @@ class ScanLocationTest {
     }
 
     @Test
+    fun `stickers of the same QR in the same city stay apart when each scan gets its own place`() {
+        // Mesmo ponto aproximado (a cidade), adesivos em lugares diferentes.
+        val here = ScanLocationOverride("log_a", ScanLocationScope.LOG, -23.60, -46.70, "Padaria")
+        val there = ScanLocationOverride("log_b", ScanLocationScope.LOG, -23.50, -46.60, "Academia")
+        val resolved = logs.withManualLocations(listOf(here, there))
+        assertEquals(listOf("Padaria", "Academia", null, null), resolved.map { it.manualLocation?.address })
+        assertEquals(listOf(-23.60, -23.50, -22.9068, null), resolved.map { it.latitude })
+
+        // A regra da própria leitura vence a da posição aproximada e a do QR inteiro.
+        val all = logs.withManualLocations(
+            listOf(here, rule(sameA.locationKey, address = "Cidade"), rule(ScanLocation.KEY_ALL, ScanLocationScope.ALL, "Fixo")),
+        )
+        assertEquals(listOf("Padaria", "Cidade", "Fixo", "Fixo"), all.map { it.manualLocation?.address })
+        assertEquals("log_scan_1766000000000_ab12cd34", ScanLocation.logKey("scan_1766000000000_ab12cd34"))
+        assertNull("um id que não serve de chave não vira regra", ScanLocation.logKey("a/b"))
+        assertNull(ScanLocation.logKey(""))
+    }
+
+    @Test
     fun `a manual point without address keeps the approximate city for the lists`() {
         val bare = ScanLocationOverride(sameA.locationKey, ScanLocationScope.APPROX, -23.6, -46.7)
         val moved = sameA.withManualLocation(listOf(bare))
@@ -201,7 +220,7 @@ class ScanLocationTest {
     @Test
     fun `setting a place stores the rule under the scan's point and switching to fixed replaces it`() = runTest(dispatcher) {
         val set = SetScanLocationUseCase(rules)
-        val saved = checkNotNull(set(sameA, shop.copy(address = " ${shop.address} "), applyToAll = false))
+        val saved = checkNotNull(set(sameA, shop.copy(address = " ${shop.address} "), ScanLocationScope.APPROX))
         assertEquals(sameA.locationKey, saved.key)
         assertEquals(ScanLocationScope.APPROX, saved.scope)
         assertEquals(shop.address, saved.address)
@@ -210,21 +229,38 @@ class ScanLocationTest {
 
         // A leitura já resolvida pela regra do ponto passa a valer para o QR inteiro.
         val resolved = sameA.withManualLocation(rules.stored.values)
-        val fixed = checkNotNull(set(resolved, shop, applyToAll = true))
+        val fixed = checkNotNull(set(resolved, shop, ScanLocationScope.ALL))
         assertEquals(ScanLocation.KEY_ALL, fixed.key)
         assertEquals(setOf(ScanLocation.KEY_ALL), rules.stored.keys)
         assertEquals("a origem continua sendo a posição aproximada, não o local manual", -23.5475, fixed.approxLatitude)
 
         rules.failSave = true
-        assertNull(set(other, shop, applyToAll = false))
+        assertNull(set(other, shop, ScanLocationScope.APPROX))
         assertEquals(setOf(ScanLocation.KEY_ALL), rules.stored.keys)
+    }
+
+    @Test
+    fun `by default the place is stored for that scan only and narrowing a wide rule removes it`() = runTest(dispatcher) {
+        val set = SetScanLocationUseCase(rules)
+        // Situação relatada: uma regra por posição aproximada pegou a cidade inteira.
+        rules.stored[sameA.locationKey] = rule(sameA.locationKey)
+        val caught = sameB.withManualLocation(rules.stored.values)
+        assertEquals(shop.address, caught.manualLocation?.address)
+
+        val own = checkNotNull(set(sameA.withManualLocation(rules.stored.values), shop, ScanLocationScope.LOG))
+        assertEquals("log_a", own.key)
+        assertEquals(ScanLocationScope.LOG, own.scope)
+        assertEquals(setOf("log_a"), rules.stored.keys)
+        assertNull("a outra leitura volta para a posição aproximada", sameB.withManualLocation(rules.stored.values).manualLocation)
+
+        assertNull(set(sameA.copy(id = "id inválido"), shop, ScanLocationScope.LOG))
     }
 
     @Test
     fun `an impossible position is refused before anything is stored`() = runTest(dispatcher) {
         val set = SetScanLocationUseCase(rules)
         try {
-            set(sameA, shop.copy(latitude = 91.0), applyToAll = false)
+            set(sameA, shop.copy(latitude = 91.0), ScanLocationScope.LOG)
             throw AssertionError("Posição inválida deveria ser recusada")
         } catch (_: IllegalArgumentException) {
         }
@@ -262,7 +298,7 @@ class ScanLocationTest {
 
         vm.onEvent(AccessLogMapEvent.OnSaveLocation)
         advanceUntilIdle()
-        val saved = rules.stored.getValue(ScanLocation.KEY_NONE)
+        val saved = rules.stored.getValue("log_d")
         assertEquals(-23.5614, saved.latitude, 0.0)
         assertEquals(-46.6558, saved.longitude, 0.0)
         assertEquals("Rua das Flores, 10", saved.address)
@@ -308,7 +344,7 @@ class ScanLocationTest {
         val opened = checkNotNull(vm.uiState.value.locationPicker)
         assertNull("o detalhe fecha para dar lugar à escolha do local", vm.uiState.value.selectedLog)
         assertEquals("o pino começa na posição aproximada", -23.5475, opened.latitude)
-        assertFalse(opened.applyToAll)
+        assertEquals("o padrão é valer só para esta leitura", ScanLocationScope.LOG, opened.scope)
 
         vm.onEvent(AccessLogMapEvent.OnSearchLocation)
         assertTrue(vm.uiState.value.locationPicker?.message.orEmpty().contains("Digite"))
@@ -333,9 +369,22 @@ class ScanLocationTest {
         advanceUntilIdle()
         val state = vm.uiState.value
         assertNull(state.locationPicker)
-        assertEquals(setOf(sameA.locationKey), rules.stored.keys)
-        assertEquals(listOf(shop.latitude, shop.latitude, -22.9068, null), state.accessLogs.map { it.latitude })
+        assertEquals(setOf("log_a"), rules.stored.keys)
+        assertEquals(
+            "a outra leitura da mesma cidade (outro adesivo) continua na posição aproximada",
+            listOf(shop.latitude, -23.5489, -22.9068, null), state.accessLogs.map { it.latitude },
+        )
         assertEquals(1, state.locationOverrides.size)
+
+        // Escolhendo de propósito, o local passa a valer para a mesma posição aproximada.
+        val own = state.accessLogs.first { it.id == "a" }
+        vm.onEvent(AccessLogMapEvent.OnEditLocation(own))
+        assertEquals(ScanLocationScope.LOG, vm.uiState.value.locationPicker?.scope)
+        vm.onEvent(AccessLogMapEvent.OnLocationScopeChanged(ScanLocationScope.APPROX))
+        vm.onEvent(AccessLogMapEvent.OnSaveLocation)
+        advanceUntilIdle()
+        assertEquals(setOf(sameA.locationKey), rules.stored.keys)
+        assertEquals(listOf(shop.latitude, shop.latitude, -22.9068, null), vm.uiState.value.accessLogs.map { it.latitude })
     }
 
     @Test
@@ -360,7 +409,7 @@ class ScanLocationTest {
         vm.onEvent(AccessLogMapEvent.OnLocationPinMoved(200.0, 0.0))
         assertEquals(-22.90, vm.uiState.value.locationPicker?.latitude)
 
-        vm.onEvent(AccessLogMapEvent.OnLocationApplyToAllChanged(true))
+        vm.onEvent(AccessLogMapEvent.OnLocationScopeChanged(ScanLocationScope.ALL))
         vm.onEvent(AccessLogMapEvent.OnSaveLocation)
         advanceUntilIdle()
         assertEquals("a regra do ponto dá lugar à regra do QR inteiro", setOf(ScanLocation.KEY_ALL), rules.stored.keys)
@@ -403,9 +452,9 @@ class ScanLocationTest {
         rules.failSave = false
         vm.onEvent(AccessLogMapEvent.OnSaveLocation)
         advanceUntilIdle()
-        assertEquals("ponto sem endereço também vale", setOf(ScanLocation.KEY_NONE), rules.stored.keys)
-        assertEquals("", rules.stored.getValue(ScanLocation.KEY_NONE).address)
-        assertEquals(listOf(null, null, null, ScanLocation.KEY_NONE), vm.uiState.value.accessLogs.map { it.manualLocation?.key })
+        assertEquals("ponto sem endereço também vale", setOf("log_d"), rules.stored.keys)
+        assertEquals("", rules.stored.getValue("log_d").address)
+        assertEquals(listOf(null, null, null, "log_d"), vm.uiState.value.accessLogs.map { it.manualLocation?.key })
     }
 
     @Test
@@ -418,5 +467,14 @@ class ScanLocationTest {
         advanceUntilIdle()
         assertEquals(listOf("b", "c", "d"), vm.uiState.value.accessLogs.map { it.id })
         assertEquals(shop.address, vm.uiState.value.accessLogs.first().manualLocation?.address)
+
+        // O local definido só para uma leitura sai junto com ela.
+        rules.stored["log_b"] = ScanLocationOverride("log_b", ScanLocationScope.LOG, -23.6, -46.7, "Só da b")
+        vm.onEvent(AccessLogMapEvent.OnLoadAccessLogs("qr1"))
+        advanceUntilIdle()
+        vm.onEvent(AccessLogMapEvent.OnDeleteLog("qr1", "b"))
+        advanceUntilIdle()
+        assertEquals(setOf(sameA.locationKey), rules.stored.keys)
+        assertEquals(1, vm.uiState.value.locationOverrides.size)
     }
 }

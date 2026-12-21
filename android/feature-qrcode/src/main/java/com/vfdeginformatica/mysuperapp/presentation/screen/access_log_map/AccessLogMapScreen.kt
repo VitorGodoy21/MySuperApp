@@ -848,10 +848,10 @@ private fun LogDetailBottomSheet(
                     DetailRow("Longitude", manual.longitude.toString())
                     DetailRow(
                         "Vale para",
-                        if (manual.scope == ScanLocationScope.ALL) {
-                            "Todas as leituras deste QR"
-                        } else {
-                            "Leituras deste QR com a mesma posição aproximada"
+                        when (manual.scope) {
+                            ScanLocationScope.LOG -> "Só esta leitura"
+                            ScanLocationScope.APPROX -> "Leituras deste QR com a mesma posição aproximada"
+                            ScanLocationScope.ALL -> "Todas as leituras deste QR"
                         }
                     )
                 }

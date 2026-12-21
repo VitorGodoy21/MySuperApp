@@ -114,7 +114,7 @@ class AccessLogMapViewModel @Inject constructor(
 
             is AccessLogMapEvent.OnLocationPinMoved -> movePin(event.latitude, event.longitude)
 
-            is AccessLogMapEvent.OnLocationApplyToAllChanged -> updatePicker { it.copy(applyToAll = event.applyToAll) }
+            is AccessLogMapEvent.OnLocationScopeChanged -> updatePicker { it.copy(scope = event.scope) }
 
             AccessLogMapEvent.OnSaveLocation -> saveLocation()
 
@@ -159,7 +159,7 @@ class AccessLogMapViewModel @Inject constructor(
                     city = manual?.city.orEmpty(),
                     region = manual?.region.orEmpty(),
                     country = manual?.country.orEmpty(),
-                    applyToAll = manual?.scope == ScanLocationScope.ALL
+                    scope = manual?.scope ?: ScanLocationScope.LOG
                 )
             )
         }
@@ -247,7 +247,7 @@ class AccessLogMapViewModel @Inject constructor(
         updatePicker { it.copy(isSaving = true, message = null) }
         viewModelScope.launch {
             val place = GeocodedPlace(latitude, longitude, picker.address, picker.city, picker.region, picker.country)
-            val saved = setScanLocationUseCase(picker.log, place, picker.applyToAll)
+            val saved = setScanLocationUseCase(picker.log, place, picker.scope)
             if (saved == null) {
                 updatePicker { it.copy(isSaving = false, message = "Não foi possível salvar o local. Verifique a internet e tente de novo.") }
                 return@launch
@@ -287,7 +287,11 @@ class AccessLogMapViewModel @Inject constructor(
             if (success) {
                 // remove locally and reload stats
                 rawLogs = rawLogs.filter { it.id != logId }
-                _uiState.value = _uiState.value.withLocations(_uiState.value.locationOverrides).copy(
+                // O local definido só para esta leitura não tem mais a que se aplicar.
+                val ownKey = ScanLocation.logKey(logId)
+                val overrides = _uiState.value.locationOverrides
+                if (ownKey != null && overrides.any { it.key == ownKey }) removeScanLocationUseCase(qrCodeId, ownKey)
+                _uiState.value = _uiState.value.withLocations(overrides.filterNot { it.key == ownKey }).copy(
                     isDeleting = false,
                     selectedLog = null
                 )

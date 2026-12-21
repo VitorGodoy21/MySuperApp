@@ -41,12 +41,13 @@ service cloud.firestore {
     }
 
     function validLocationOverride(data, key) {
-      return key.matches('^(all|none|p_-?[0-9]{1,5}_-?[0-9]{1,5})$')
+      return key.matches('^(all|none|p_-?[0-9]{1,5}_-?[0-9]{1,5}|log_[A-Za-z0-9_-]{1,80})$')
         && data.keys().hasOnly(['scope', 'latitude', 'longitude', 'address', 'city', 'region', 'country',
           'approxLatitude', 'approxLongitude', 'approxCity', 'updatedAt'])
         && data.keys().hasAll(['scope', 'latitude', 'longitude', 'address', 'city', 'region', 'country', 'updatedAt'])
-        && data.scope in ['APPROX', 'ALL']
+        && data.scope in ['LOG', 'APPROX', 'ALL']
         && (data.scope == 'ALL') == (key == 'all')
+        && (data.scope == 'LOG') == key.matches('^log_.*')
         && data.latitude is number && data.latitude >= -90 && data.latitude <= 90
         && data.longitude is number && data.longitude >= -180 && data.longitude <= 180
         && data.address is string && data.address.size() <= 200
@@ -197,8 +198,8 @@ service cloud.firestore {
       }
 
       // Local manual das leituras: regras do dono, aplicadas pelo app na hora de mostrar os
-      // acessos. A chave é o ponto aproximado (`p_<lat*100>_<lon*100>`), `none` (leituras sem
-      // posição) ou `all` (o QR fica fixo em um endereço).
+      // acessos. A chave é `log_<id do acesso>` (só aquela leitura, o padrão), o ponto aproximado
+      // (`p_<lat*100>_<lon*100>`), `none` (leituras sem posição) ou `all` (o QR fica fixo em um endereço).
       match /location_overrides/{key} {
         allow read, delete: if isQrOwner(qrId);
         allow create, update: if isQrOwner(qrId) && validLocationOverride(request.resource.data, key);

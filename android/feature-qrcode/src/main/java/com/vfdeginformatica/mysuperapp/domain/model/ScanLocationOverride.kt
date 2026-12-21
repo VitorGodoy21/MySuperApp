@@ -4,10 +4,12 @@ import kotlin.math.roundToLong
 
 /**
  * A quais leituras do QR uma correção de local se aplica.
- * [APPROX] = só as que o serviço de IP colocou no mesmo ponto aproximado;
- * [ALL] = todas as leituras do QR (o adesivo fica fixo em um endereço).
+ * [LOG] = só a leitura corrigida. É o padrão: o mesmo QR costuma estar em vários adesivos, colados
+ * em lugares diferentes, e a posição por IP não distingue um adesivo do outro;
+ * [APPROX] = as que o serviço de IP colocou no mesmo ponto aproximado, que em geral é a cidade inteira;
+ * [ALL] = todas as leituras do QR (existe um único adesivo, fixo em um endereço).
  */
-enum class ScanLocationScope { APPROX, ALL }
+enum class ScanLocationScope { LOG, APPROX, ALL }
 
 /**
  * Local informado pelo dono para as leituras de um QR. É uma regra aplicada na hora de mostrar:
@@ -46,6 +48,11 @@ object ScanLocation {
     const val KEY_NONE = "none"
 
     const val MAX_ADDRESS_LENGTH = 200
+
+    private val LOG_ID = Regex("[A-Za-z0-9_-]{1,80}")
+
+    /** Chave da regra que vale só para a leitura [logId]; `null` quando o id não serve de chave. */
+    fun logKey(logId: String): String? = if (LOG_ID.matches(logId)) "log_$logId" else null
 
     /**
      * Chave do ponto aproximado: latitude e longitude arredondadas a 2 casas (cerca de 1 km).
@@ -89,14 +96,17 @@ fun AccessLog.withoutManualLocation(): AccessLog =
     }
 
 /**
- * Leitura como deve ser mostrada: no local manual quando alguma regra a atinge. A regra do ponto
- * aproximado da leitura vence a regra de "todas as leituras".
+ * Leitura como deve ser mostrada: no local manual quando alguma regra a atinge. A regra da própria
+ * leitura vence a do ponto aproximado, que vence a de "todas as leituras".
  */
 fun AccessLog.withManualLocation(overrides: Collection<ScanLocationOverride>): AccessLog {
     val base = withoutManualLocation()
     if (overrides.isEmpty()) return base
     val byKey = overrides.associateBy { it.key }
-    val match = byKey[base.locationKey] ?: byKey[ScanLocation.KEY_ALL] ?: return base
+    val match = ScanLocation.logKey(base.id)?.let(byKey::get)
+        ?: byKey[base.locationKey]
+        ?: byKey[ScanLocation.KEY_ALL]
+        ?: return base
     return base.copy(
         latitude = match.latitude,
         longitude = match.longitude,

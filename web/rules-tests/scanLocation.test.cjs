@@ -43,6 +43,11 @@ test("fixed place, unknown-position and point rules use their own keys", async (
     await assertSucceeds(setDoc(doc(db, path("all")), rule({ scope: "ALL" })));
     await assertSucceeds(setDoc(doc(db, path("none")), rule({ approxLatitude: null, approxLongitude: null, approxCity: "" })));
     await assertSucceeds(setDoc(doc(db, path("p_0_0")), rule()));
+    await assertSucceeds(setDoc(doc(db, path("log_scan_1766000000000_ab12cd34")), rule({ scope: "LOG" })));
+    await assertFails(setDoc(doc(db, path("log_scan_1")), rule({ scope: "APPROX" })));
+    await assertFails(setDoc(doc(db, path("p_0_0")), rule({ scope: "LOG" })));
+    await assertFails(setDoc(doc(db, path("all")), rule({ scope: "LOG" })));
+    await assertFails(setDoc(doc(db, path("log_" + "x".repeat(81))), rule({ scope: "LOG" })));
     await assertFails(setDoc(doc(db, path("all")), rule({ scope: "APPROX" })));
     await assertFails(setDoc(doc(db, path("p_-2355_-4664")), rule({ scope: "ALL" })));
     await assertFails(setDoc(doc(db, path("qualquer")), rule()));

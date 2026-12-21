@@ -20,16 +20,21 @@ class GetScanLocationOverridesUseCase @Inject constructor(private val repository
 }
 
 /**
- * Define o local manual a partir de uma leitura. Com [applyToAll] a regra vale para todas as
- * leituras do QR; sem ele, só para as que têm a mesma posição aproximada de [log].
+ * Define o local manual a partir de uma leitura, valendo para o que [scope] indicar: só ela, as
+ * leituras com a mesma posição aproximada, ou todas as do QR.
  */
 class SetScanLocationUseCase @Inject constructor(private val repository: ScanLocationRepository) {
     /** @return a regra gravada, ou `null` quando a gravação falhou. */
-    suspend operator fun invoke(log: AccessLog, place: GeocodedPlace, applyToAll: Boolean): ScanLocationOverride? {
+    suspend operator fun invoke(log: AccessLog, place: GeocodedPlace, scope: ScanLocationScope): ScanLocationOverride? {
         require(ScanLocation.isValidPosition(place.latitude, place.longitude)) { "Posição inválida" }
+        val key = when (scope) {
+            ScanLocationScope.LOG -> ScanLocation.logKey(log.id) ?: return null
+            ScanLocationScope.APPROX -> log.locationKey
+            ScanLocationScope.ALL -> ScanLocation.KEY_ALL
+        }
         val override = ScanLocationOverride(
-            key = if (applyToAll) ScanLocation.KEY_ALL else log.locationKey,
-            scope = if (applyToAll) ScanLocationScope.ALL else ScanLocationScope.APPROX,
+            key = key,
+            scope = scope,
             latitude = place.latitude,
             longitude = place.longitude,
             address = place.address.trim().take(ScanLocation.MAX_ADDRESS_LENGTH),
@@ -41,8 +46,8 @@ class SetScanLocationUseCase @Inject constructor(private val repository: ScanLoc
             approxCity = (if (log.manualLocation != null) log.approxCity else log.city).take(MAX_NAME_LENGTH),
         )
         if (!repository.saveOverride(log.qrCodeId, override)) return null
-        // A leitura estava sob outra regra (ex.: por posição, e agora vale para todas): a antiga
-        // venceria a nova para esta leitura, então sai.
+        // A leitura estava sob outra regra (ex.: por posição aproximada, e agora só para ela): quem
+        // muda o alcance está desfazendo o anterior, então a regra antiga sai.
         val previous = log.manualLocation?.key
         if (previous != null && previous != override.key) repository.deleteOverride(log.qrCodeId, previous)
         return override

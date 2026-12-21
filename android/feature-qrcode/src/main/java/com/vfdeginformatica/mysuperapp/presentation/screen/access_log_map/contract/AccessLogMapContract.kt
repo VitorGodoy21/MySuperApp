@@ -3,6 +3,7 @@ package com.vfdeginformatica.mysuperapp.presentation.screen.access_log_map.contr
 import com.vfdeginformatica.mysuperapp.domain.model.AccessLog
 import com.vfdeginformatica.mysuperapp.domain.model.CityAccessStatistics
 import com.vfdeginformatica.mysuperapp.domain.model.ScanLocationOverride
+import com.vfdeginformatica.mysuperapp.domain.model.ScanLocationScope
 
 data class AccessLogMapUiState(
     val isLoading: Boolean = false,
@@ -43,8 +44,8 @@ data class LocationPickerState(
     val city: String = "",
     val region: String = "",
     val country: String = "",
-    /** `true` = vale para todas as leituras do QR; `false` = só para a mesma posição aproximada. */
-    val applyToAll: Boolean = false,
+    /** A quais leituras o local vai valer; por padrão, só a esta. */
+    val scope: ScanLocationScope = ScanLocationScope.LOG,
     val isSearching: Boolean = false,
     /** Esperando a posição atual do aparelho ("Usar minha localização"). */
     val isLocating: Boolean = false,
@@ -83,7 +84,7 @@ sealed interface AccessLogMapEvent {
     data object OnUseDeviceLocation : AccessLogMapEvent
     data object OnLocationPermissionDenied : AccessLogMapEvent
     data class OnLocationPinMoved(val latitude: Double, val longitude: Double) : AccessLogMapEvent
-    data class OnLocationApplyToAllChanged(val applyToAll: Boolean) : AccessLogMapEvent
+    data class OnLocationScopeChanged(val scope: ScanLocationScope) : AccessLogMapEvent
     data object OnSaveLocation : AccessLogMapEvent
     data object OnDismissLocationPicker : AccessLogMapEvent
     data class OnRemoveManualLocation(val log: AccessLog) : AccessLogMapEvent

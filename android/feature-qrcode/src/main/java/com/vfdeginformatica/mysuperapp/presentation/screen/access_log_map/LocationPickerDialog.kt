@@ -4,13 +4,16 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -21,7 +24,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -29,6 +31,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -38,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -53,6 +57,7 @@ import com.google.maps.android.compose.Marker
 import com.google.maps.android.compose.MarkerState
 import com.google.maps.android.compose.rememberCameraPositionState
 import com.vfdeginformatica.mysuperapp.domain.model.ScanLocation
+import com.vfdeginformatica.mysuperapp.domain.model.ScanLocationScope
 import com.vfdeginformatica.mysuperapp.domain.model.locationKey
 import com.vfdeginformatica.mysuperapp.presentation.screen.access_log_map.contract.AccessLogMapEvent
 import com.vfdeginformatica.mysuperapp.presentation.screen.access_log_map.contract.LocationPickerState
@@ -177,7 +182,11 @@ internal fun LocationPickerDialog(
                 }
 
                 Column(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    // Limitado e rolável: em telas pequenas as opções não podem esconder o mapa.
+                    modifier = Modifier
+                        .heightIn(max = 300.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     val latitude = state.latitude
@@ -199,30 +208,33 @@ internal fun LocationPickerDialog(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(enabled = !state.isSaving) {
-                                onEvent(AccessLogMapEvent.OnLocationApplyToAllChanged(!state.applyToAll))
-                            },
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Checkbox(
-                            checked = state.applyToAll,
-                            onCheckedChange = { onEvent(AccessLogMapEvent.OnLocationApplyToAllChanged(it)) },
-                            enabled = !state.isSaving
-                        )
-                        Text("Este QR fica fixo neste endereço", style = MaterialTheme.typography.bodyMedium)
-                    }
-                    Text(
-                        text = when {
-                            state.applyToAll -> "Todas as leituras deste QR, antigas e novas, aparecem neste local."
-                            state.log.locationKey == ScanLocation.KEY_NONE ->
-                                "Vale para as leituras deste QR que ficaram sem posição, antigas e novas."
-                            else -> "Vale para as leituras deste QR com a mesma posição aproximada desta, antigas e novas."
+                    Text("Vale para", style = MaterialTheme.typography.labelLarge)
+                    val noPosition = state.log.locationKey == ScanLocation.KEY_NONE
+                    ScopeOption(
+                        selected = state.scope == ScanLocationScope.LOG,
+                        enabled = !state.isSaving,
+                        title = "Só esta leitura",
+                        description = "As outras leituras continuam na posição aproximada.",
+                        onSelect = { onEvent(AccessLogMapEvent.OnLocationScopeChanged(ScanLocationScope.LOG)) }
+                    )
+                    ScopeOption(
+                        selected = state.scope == ScanLocationScope.APPROX,
+                        enabled = !state.isSaving,
+                        title = if (noPosition) "Leituras sem posição" else "Leituras com a mesma posição aproximada",
+                        description = if (noPosition) {
+                            "Todas as leituras deste QR que ficaram sem posição, antigas e novas."
+                        } else {
+                            "A posição pelo IP costuma ser a mesma para a cidade inteira: adesivos colados em " +
+                                "lugares diferentes da mesma cidade apareceriam todos aqui."
                         },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        onSelect = { onEvent(AccessLogMapEvent.OnLocationScopeChanged(ScanLocationScope.APPROX)) }
+                    )
+                    ScopeOption(
+                        selected = state.scope == ScanLocationScope.ALL,
+                        enabled = !state.isSaving,
+                        title = "Todas as leituras deste QR",
+                        description = "Use quando existe um único adesivo, fixo neste endereço.",
+                        onSelect = { onEvent(AccessLogMapEvent.OnLocationScopeChanged(ScanLocationScope.ALL)) }
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -240,6 +252,22 @@ internal fun LocationPickerDialog(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ScopeOption(selected: Boolean, enabled: Boolean, title: String, description: String, onSelect: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onSelect),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        RadioButton(selected = selected, onClick = null, enabled = enabled, modifier = Modifier.padding(end = 12.dp))
+        Column(Modifier.padding(vertical = 4.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium)
+            Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
