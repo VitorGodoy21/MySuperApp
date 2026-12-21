@@ -6,6 +6,10 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.storage.FirebaseStorage
+import com.vfdeginformatica.mysuperapp.data.local.datasource.AndroidSecurityLockClock
+import com.vfdeginformatica.mysuperapp.data.local.datasource.SecurityLockClock
+import com.vfdeginformatica.mysuperapp.data.local.datasource.SecurityLockLocalStorage
+import com.vfdeginformatica.mysuperapp.data.local.datasource.SecurityLockLocalStorageImpl
 import com.vfdeginformatica.mysuperapp.data.local.datasource.UserSessionSecureStorage
 import com.vfdeginformatica.mysuperapp.data.local.datasource.UserSessionSecureStorageImpl
 import com.vfdeginformatica.mysuperapp.data.remote.datasource.AuthDao
@@ -16,6 +20,8 @@ import com.vfdeginformatica.mysuperapp.data.remote.datasource.QrCodeDao
 import com.vfdeginformatica.mysuperapp.data.remote.datasource.QrCodeDaoImpl
 import com.vfdeginformatica.mysuperapp.data.remote.datasource.QrImageStorageDao
 import com.vfdeginformatica.mysuperapp.data.remote.datasource.QrImageStorageDaoImpl
+import com.vfdeginformatica.mysuperapp.data.remote.datasource.SecurityLockRemoteDao
+import com.vfdeginformatica.mysuperapp.data.remote.datasource.SecurityLockRemoteDaoImpl
 import com.vfdeginformatica.mysuperapp.data.remote.datasource.SpotifyRemoteDao
 import com.vfdeginformatica.mysuperapp.data.remote.datasource.SpotifyRemoteDaoImpl
 import com.vfdeginformatica.mysuperapp.data.remote.datasource.UserRemoteDao
@@ -78,6 +84,26 @@ object SharedDaoModule {
             functions = FirebaseFunctions.getInstance(SPOTIFY_FUNCTIONS_REGION)
         )
 
-    /** Região onde as callables do Spotify estão publicadas (`web/functions/spotify.js`). */
+    @Provides
+    @Singleton
+    fun provideSecurityLockLocalStorage(
+        @ApplicationContext context: Context
+    ): SecurityLockLocalStorage = SecurityLockLocalStorageImpl(context)
+
+    @Provides
+    @Singleton
+    fun provideSecurityLockClock(@ApplicationContext context: Context): SecurityLockClock =
+        AndroidSecurityLockClock(context)
+
+    @Provides
+    @Singleton
+    fun provideSecurityLockRemoteDao(): SecurityLockRemoteDao =
+        SecurityLockRemoteDaoImpl(
+            db = FirebaseFirestore.getInstance(),
+            auth = FirebaseAuth.getInstance(),
+            functions = FirebaseFunctions.getInstance(SPOTIFY_FUNCTIONS_REGION)
+        )
+
+    /** Região onde as callables do Spotify e do bloqueio remoto estão publicadas (`web/functions`). */
     private const val SPOTIFY_FUNCTIONS_REGION = "us-central1"
 }

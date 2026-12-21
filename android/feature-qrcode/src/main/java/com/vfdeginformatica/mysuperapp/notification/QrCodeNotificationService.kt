@@ -22,6 +22,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.filterNot
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import javax.inject.Inject
 
 /**
@@ -43,6 +44,9 @@ class QrCodeNotificationService : FirebaseMessagingService() {
 
     @Inject
     lateinit var registerFcmTokenUseCase: RegisterFcmTokenUseCase
+
+    @Inject
+    lateinit var securityLockPushHandler: SecurityLockPushHandler
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -67,6 +71,13 @@ class QrCodeNotificationService : FirebaseMessagingService() {
         val type = message.data["type"] ?: ""
         val qrCodeId = message.data["qrCodeId"]
         val reportMonth = message.data["reportMonth"]
+
+        if (type == SecurityLockPushHandler.PUSH_TYPE) {
+            // Gravado antes de retornar: o processo pode ser encerrado logo depois da entrega.
+            runCatching { runBlocking { securityLockPushHandler.onLockRequested() } }
+                .onFailure { Log.w(TAG, "security lock push: ${it.message}") }
+            return
+        }
 
         if (title.isNullOrBlank() || body.isNullOrBlank()) return
 

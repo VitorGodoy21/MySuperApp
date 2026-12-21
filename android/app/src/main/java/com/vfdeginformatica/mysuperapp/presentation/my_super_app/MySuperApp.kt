@@ -5,10 +5,17 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -21,6 +28,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.vfdeginformatica.mysuperapp.Screen
 import com.vfdeginformatica.mysuperapp.domain.model.QrCode
+import com.vfdeginformatica.mysuperapp.domain.model.SecurityLockStatus
 import com.vfdeginformatica.mysuperapp.presentation.common.FeatureDisabledScreen
 import com.vfdeginformatica.mysuperapp.presentation.common.FeatureGate
 import com.vfdeginformatica.mysuperapp.presentation.common.getFragmentActivity
@@ -65,6 +73,7 @@ import com.vfdeginformatica.mysuperapp.presentation.screen.spotify_connection.Sp
 import com.vfdeginformatica.mysuperapp.presentation.screen.qrcode.QrCodeRoute
 import com.vfdeginformatica.mysuperapp.presentation.screen.qrcode.QrCodeViewModel
 import com.vfdeginformatica.mysuperapp.presentation.screen.qrcode_list.QrCodeListRoute
+import com.vfdeginformatica.mysuperapp.presentation.screen.security_lock.SecurityLockRoute
 import com.vfdeginformatica.mysuperapp.presentation.screen.settings.SettingsRoute
 import com.vfdeginformatica.mysuperapp.nfc.navigation.SharedNfcRoutes
 import com.vfdeginformatica.mysuperapp.nfc.presentation.screen.nfc.NfcRoute
@@ -76,6 +85,12 @@ fun MySuperApp(
 ) {
     val state by sessionViewModel.uiState.collectAsStateWithLifecycle()
     val featureFlags by sessionViewModel.featureFlags.collectAsStateWithLifecycle()
+    val securityLock by sessionViewModel.securityLock.collectAsStateWithLifecycle()
+    // Trocado a cada bloqueio: a navegação recomeça do zero depois dele, sem a pilha de telas nem
+    // os dados em memória de antes (inclusive ao sair da conta pela tela de bloqueio).
+    // Guardado no estado salvo: depois de girar a tela o número não volta a um valor já usado, que
+    // traria de volta a pilha de telas guardada sob ele.
+    var navigationEpoch by rememberSaveable { mutableIntStateOf(0) }
     val pendingQrCodeId by deepLinkViewModel.pendingQrCodeId.collectAsStateWithLifecycle()
     val pendingReportMonth by deepLinkViewModel.pendingReportMonth.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -84,10 +99,25 @@ fun MySuperApp(
     MySuperAppTheme {
         Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
             Log.d("MainActivity", "onCreate: $innerPadding")
-            val navController = rememberNavController()
+            val navController = key(navigationEpoch) { rememberNavController() }
             val currentRoute = navController.currentBackStackEntryAsState().value?.destination?.route
             // Último bloqueio: destinos de tópicos desativados no painel web mostram aviso no lugar da tela.
             val blockedFeature = FeatureGate.blockedBy(featureFlags, currentRoute)
+
+            // Bloqueio remoto: enquanto não está liberado, nenhuma tela do app é montada. Fica antes
+            // dos efeitos de notificação, que navegam e só podem rodar com a navegação montada.
+            if (securityLock != SecurityLockStatus.UNLOCKED) {
+                if (securityLock == SecurityLockStatus.CHECKING) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                } else {
+                    LaunchedEffect(Unit) { navigationEpoch++ }
+                    SecurityLockRoute(
+                        needsConnection = securityLock == SecurityLockStatus.UNVERIFIED,
+                        modifier = Modifier.padding(innerPadding),
+                    )
+                }
+                return@Scaffold
+            }
 
             // Toque em notificação de QR Code: resolve após a sessão estar logada.
             LaunchedEffect(pendingQrCodeId, state.isLoggedIn) {
@@ -586,6 +616,21 @@ fun MySuperApp(
 
                 composable(route = Screen.SpotifyConnectionScreen.route) {
                     SpotifyConnectionRoute(onNavigateUp = { navController.navigateUp() })
+                }
+            }
+
+
+            // A conta saiu (inclusive pela tela de bloqueio): nenhuma tela de conta logada fica aberta.
+            // Só reage à mudança, para não disputar com a navegação normal de login e logout.
+            LaunchedEffect(state.isLoggedOut) {
+                val route = navController.currentDestination?.route
+                if (state.isLoggedOut && route != null &&
+                    route != Screen.SplashScreen.route && route != Screen.LoginScreen.route
+                ) {
+                    navController.navigate(Screen.LoginScreen.route) {
+                        popUpTo(navController.graph.id) { inclusive = true }
+                        launchSingleTop = true
+                    }
                 }
             }
 

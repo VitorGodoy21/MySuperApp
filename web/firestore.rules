@@ -123,6 +123,13 @@ service cloud.firestore {
           && validVaultSync(request.resource.data)
           && request.resource.data.revision == resource.data.revision + 1;
       }
+
+      // Bloqueio remoto do app: o dono só lê o estado (`lock`). Quem bloqueia e libera são as
+      // Cloud Functions; se o app pudesse gravar aqui, daria para desligar o bloqueio sem a senha.
+      match /security/{docId} {
+        allow read: if isSelf(userId);
+        allow write: if false;
+      }
     }
 
     match /qrcodes/{qrId} {
@@ -183,6 +190,11 @@ service cloud.firestore {
     }
 
     match /spotify_auth_states/{stateId} {
+      allow read, write: if false;
+    }
+
+    // Hash da senha de segurança do bloqueio remoto e contagem de tentativas: só Cloud Functions.
+    match /security_locks/{userId} {
       allow read, write: if false;
     }
 

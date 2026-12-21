@@ -19,6 +19,14 @@ exports.spotifySearch = spotify.spotifySearch;
 exports.spotifyDevices = spotify.spotifyDevices;
 exports.playSpotify = spotify.playSpotify;
 
+// Bloqueio remoto do app por senha de segurança (pedido pelo portal)
+const securityLock = require('./securityLock');
+exports.securityLockSetPassword = securityLock.securityLockSetPassword;
+exports.securityLockRequest = securityLock.securityLockRequest;
+exports.securityLockVerify = securityLock.securityLockVerify;
+exports.securityLockRelease = securityLock.securityLockRelease;
+exports.securityLockRemovePassword = securityLock.securityLockRemovePassword;
+
 
 function getClientIp(req) {
   const forwardedFor = req.headers['x-forwarded-for'];

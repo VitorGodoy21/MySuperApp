@@ -309,6 +309,7 @@
         <nav class="sidebar-nav" aria-label="Menu principal">
             <button class="nav-item active" type="button" data-section="settings" aria-controls="settings-section" aria-current="page">Configurações</button>
             <button class="nav-item" type="button" data-section="profile" aria-controls="profile-section">Perfil</button>
+            <button class="nav-item" type="button" data-section="lock" aria-controls="lock-section">Bloqueio do app</button>
             <button class="nav-item" type="button" data-section="downloader" aria-controls="downloader-section">Downloads</button>
             <button class="nav-item" type="button" disabled>Finanças <span class="soon">em breve</span></button>
             <button class="nav-item" type="button" disabled>Smart Tags <span class="soon">em breve</span></button>
@@ -545,12 +546,81 @@
                 <div id="password-msg" class="msg hidden" role="status" aria-live="polite"></div>
             </form>
         </section>
+
+        <section id="lock-section" class="hidden" aria-labelledby="lock-heading">
+            <h2 id="lock-heading" tabindex="-1">Bloqueio do app</h2>
+            <p class="sub">Trave o My Super App à distância. Enquanto estiver bloqueado, ele só mostra a tela da senha de segurança.</p>
+
+            <div class="profile-card" id="lock-status-card">
+                <h3>Situação</h3>
+                <p class="hint" id="lock-status" role="status" aria-live="polite">Carregando…</p>
+                <div id="lock-request-confirm" class="hidden">
+                    <label for="lock-request-account-password">Senha da sua conta</label>
+                    <div class="password-field">
+                        <input type="password" id="lock-request-account-password" autocomplete="current-password" aria-describedby="lock-request-account-password-hint">
+                        <button class="password-toggle" type="button" data-password="lock-request-account-password" aria-label="Mostrar senha da sua conta" aria-pressed="false">Mostrar</button>
+                    </div>
+                    <span class="field-hint" id="lock-request-account-password-hint">Você entrou neste site há mais de uma hora. Confirme a senha da conta para bloquear.</span>
+                </div>
+                <div class="actions">
+                    <button class="btn btn-primary" type="button" id="lock-request-btn" disabled>Bloquear app agora</button>
+                </div>
+                <p class="field-hint" style="margin: 12px 0 0;">O bloqueio vale para todos os aparelhos da conta com a versão atual do aplicativo. Um aparelho sem internet só é bloqueado quando voltar a conectar.</p>
+                <div id="lock-request-msg" class="msg hidden" role="status" aria-live="polite"></div>
+            </div>
+
+            <form class="profile-card" id="lock-password-form" aria-labelledby="lock-password-heading" novalidate>
+                <h3 id="lock-password-heading">Senha de segurança</h3>
+                <p class="hint" id="lock-password-hint">É a senha pedida pelo aplicativo quando ele está bloqueado. Ela é diferente da senha da sua conta e pode ser trocada aqui a qualquer momento, inclusive durante um bloqueio.</p>
+                <fieldset id="lock-password-fields">
+                    <label for="lock-new-password">Nova senha de segurança</label>
+                    <div class="password-field">
+                        <input type="password" id="lock-new-password" autocomplete="off" minlength="6" maxlength="64" required aria-describedby="lock-new-password-hint">
+                        <button class="password-toggle" type="button" data-password="lock-new-password" aria-label="Mostrar nova senha de segurança" aria-pressed="false">Mostrar</button>
+                    </div>
+                    <span class="field-hint" id="lock-new-password-hint">De 6 a 64 caracteres.</span>
+                    <label for="lock-confirm-password">Confirmar senha de segurança</label>
+                    <div class="password-field">
+                        <input type="password" id="lock-confirm-password" autocomplete="off" maxlength="64" required>
+                        <button class="password-toggle" type="button" data-password="lock-confirm-password" aria-label="Mostrar confirmar senha de segurança" aria-pressed="false">Mostrar</button>
+                    </div>
+                    <label for="lock-account-password">Senha da sua conta</label>
+                    <div class="password-field">
+                        <input type="password" id="lock-account-password" autocomplete="current-password" required aria-describedby="lock-account-password-hint">
+                        <button class="password-toggle" type="button" data-password="lock-account-password" aria-label="Mostrar senha da sua conta" aria-pressed="false">Mostrar</button>
+                    </div>
+                    <span class="field-hint" id="lock-account-password-hint">A mesma que você usa para entrar neste site. É pedida para confirmar que é você.</span>
+                    <div class="actions">
+                        <button class="btn btn-primary" type="submit" id="lock-password-save-btn">Salvar senha de segurança</button>
+                    </div>
+                </fieldset>
+                <div id="lock-password-msg" class="msg hidden" role="status" aria-live="polite"></div>
+            </form>
+
+            <form class="profile-card hidden" id="lock-manage-form" aria-labelledby="lock-manage-heading" novalidate>
+                <h3 id="lock-manage-heading">Liberar ou remover</h3>
+                <p class="hint">Liberar destrava o aplicativo sem digitar a senha de segurança nele. Remover apaga a senha de segurança e desfaz qualquer bloqueio.</p>
+                <fieldset id="lock-manage-fields">
+                    <label for="lock-manage-account-password">Senha da sua conta</label>
+                    <div class="password-field">
+                        <input type="password" id="lock-manage-account-password" autocomplete="current-password" required>
+                        <button class="password-toggle" type="button" data-password="lock-manage-account-password" aria-label="Mostrar senha da sua conta" aria-pressed="false">Mostrar</button>
+                    </div>
+                    <div class="actions">
+                        <button class="btn btn-primary" type="button" id="lock-release-btn">Liberar bloqueio</button>
+                        <button class="btn btn-ghost" type="button" id="lock-remove-btn">Remover senha de segurança</button>
+                    </div>
+                </fieldset>
+                <div id="lock-manage-msg" class="msg hidden" role="status" aria-live="polite"></div>
+            </form>
+        </section>
     </main>
 </section>
 
 <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-functions-compat.js"></script>
 <script>
     const firebaseConfig = {
         apiKey: "AIzaSyABFQMxeK9BohIfDdDyX-1gJkvML9xxl-o",
@@ -560,6 +630,8 @@
     firebase.initializeApp(firebaseConfig);
     const auth = firebase.auth();
     const db = firebase.firestore();
+    // Região das Cloud Functions do bloqueio remoto (web/functions/securityLock.js).
+    const functions = firebase.app().functions('us-central1');
 
     // Mesmas chaves lidas pelo app Android (users/{uid}.featureFlags); ausente = habilitado.
     const FLAG_KEYS = ['finance', 'smartTags', 'qrCode', 'nfc', 'workout', 'diet'];
@@ -578,6 +650,12 @@
     const profileMsg = $('profile-msg');
     const passwordMsg = $('password-msg');
     let sessionVersion = 0;
+
+    // Estado da seção "Bloqueio do app" (declarado aqui porque onAuthStateChanged pode disparar cedo).
+    const lockPasswordToggleIds = ['lock-new-password', 'lock-confirm-password', 'lock-account-password', 'lock-manage-account-password', 'lock-request-account-password'];
+    let lockUnsubscribe = null;
+    let lockState = null;
+    let lockBusy = false;
 
     // Estado da aba Downloads (declarado aqui porque onAuthStateChanged pode disparar cedo).
     const STORAGE_BUCKET = 'baila-675c6.firebasestorage.app';
@@ -616,6 +694,7 @@
         });
         clearPasswords();
         hideMsg(passwordMsg);
+        clearLockForms();
         if (section === 'downloader' && auth.currentUser) ensureDownloaderManifest(auth.currentUser, sessionVersion);
         if (focus) $(section + '-heading').focus();
     }
@@ -695,6 +774,7 @@
             $('profile-email').value = user.email || '';
             loadProfile(user, sessionVersion);
             loadFlags(user.uid);
+            watchLock(user, sessionVersion);
             initDownloaderSection();
         } else {
             panelView.classList.add('hidden');
@@ -702,7 +782,222 @@
             $('password').value = '';
             hideMsg(saveMsg);
             resetDownloaderUi();
+            stopWatchingLock();
         }
+    });
+
+    // ===== Bloqueio do app =====
+    // O estado (users/{uid}/security/lock) só é lido aqui; quem grava são as Cloud Functions.
+    // Trocar a senha, liberar e remover pedem a senha da conta: o servidor só aceita essas ações
+    // de um login feito há poucos minutos.
+    function clearLockForms() {
+        $('lock-password-form').reset();
+        $('lock-manage-form').reset();
+        $('lock-request-account-password').value = '';
+        $('lock-request-confirm').classList.add('hidden');
+        lockPasswordToggleIds.forEach((id) => { $(id).type = 'password'; });
+        document.querySelectorAll('#lock-section .password-toggle').forEach((button) => {
+            button.textContent = 'Mostrar';
+            button.setAttribute('aria-pressed', 'false');
+        });
+        ['lock-request-msg', 'lock-password-msg', 'lock-manage-msg'].forEach((id) => hideMsg($(id)));
+    }
+
+    function stopWatchingLock() {
+        if (lockUnsubscribe) lockUnsubscribe();
+        lockUnsubscribe = null;
+        lockState = null;
+        lockBusy = false;
+        clearLockForms();
+        renderLock();
+    }
+
+    function watchLock(user, version) {
+        stopWatchingLock();
+        lockUnsubscribe = db.collection('users').doc(user.uid).collection('security').doc('lock').onSnapshot((snap) => {
+            if (!isCurrentSession(user, version)) return;
+            const data = snap.exists ? snap.data() : {};
+            lockState = {
+                hasPassword: data.hasPassword === true,
+                locked: data.locked === true,
+                requestedAt: data.requestedAt && data.requestedAt.toDate ? data.requestedAt.toDate() : null
+            };
+            renderLock();
+        }, (err) => {
+            if (!isCurrentSession(user, version)) return;
+            console.error('Falha ao acompanhar o bloqueio', err && err.code);
+            lockState = { error: true };
+            renderLock();
+        });
+    }
+
+    function renderLock() {
+        const status = $('lock-status');
+        const state = lockState;
+        const ready = !!state && !state.error;
+        status.style.fontWeight = ready && state.locked ? '600' : '';
+        if (!state) {
+            status.textContent = 'Carregando…';
+        } else if (state.error) {
+            status.textContent = 'Não foi possível ler a situação do bloqueio. Recarregue a página.';
+        } else if (state.locked) {
+            const since = state.requestedAt
+                ? ' desde ' + state.requestedAt.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+                : '';
+            status.textContent = 'Aplicativo bloqueado' + since + '. Ele só abre com a senha de segurança ou se você liberar aqui.';
+        } else if (state.hasPassword) {
+            status.textContent = 'Aplicativo liberado. A senha de segurança está cadastrada e o bloqueio pode ser pedido a qualquer momento.';
+        } else {
+            status.textContent = 'Nenhuma senha de segurança cadastrada. Cadastre uma abaixo para poder bloquear o aplicativo.';
+        }
+        $('lock-request-btn').disabled = lockBusy || !ready || !state.hasPassword || state.locked;
+        $('lock-password-save-btn').textContent = ready && state.hasPassword ? 'Trocar senha de segurança' : 'Salvar senha de segurança';
+        $('lock-password-fields').disabled = lockBusy || !ready;
+        $('lock-manage-form').classList.toggle('hidden', !ready || !state.hasPassword);
+        $('lock-manage-fields').disabled = lockBusy;
+        $('lock-release-btn').classList.toggle('hidden', !ready || !state.locked);
+    }
+
+    function lockErrorMessage(err) {
+        const code = err && err.code;
+        switch (code) {
+            case 'auth/wrong-password':
+            case 'auth/invalid-credential':
+            case 'auth/invalid-login-credentials': return 'Senha da conta incorreta.';
+            case 'auth/too-many-requests':
+            case 'functions/resource-exhausted': return 'Muitas tentativas. Aguarde um pouco e tente novamente.';
+            case 'auth/network-request-failed':
+            case 'functions/unavailable':
+            case 'functions/deadline-exceeded': return 'Sem conexão. Verifique sua internet e tente novamente.';
+            case 'auth/requires-recent-login':
+            case 'auth/user-token-expired':
+            case 'auth/invalid-user-token':
+            case 'auth/user-mismatch':
+            case 'auth/user-not-found':
+            case 'auth/user-disabled':
+            case 'functions/unauthenticated': return 'Sua sessão não é mais válida. Saia e entre novamente.';
+            case 'functions/permission-denied': return 'Confirme a senha da sua conta e tente de novo.';
+            // Mensagens escritas pelo servidor para o usuário (senha fora do tamanho, falta cadastrar).
+            case 'functions/invalid-argument':
+            case 'functions/failed-precondition': return (err && err.message) || 'Não foi possível concluir. Tente novamente.';
+            default: return 'Não foi possível concluir. Tente novamente.';
+        }
+    }
+
+    // Confirma a senha da conta e renova o token: é ele que prova ao servidor o login recente.
+    async function confirmAccountPassword(user, password) {
+        await user.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(user.email, password));
+        await user.getIdToken(true);
+    }
+
+    // `onError` devolve true quando já tratou o erro (mensagem própria).
+    async function runLockAction(msgEl, action, successText, onError) {
+        const user = auth.currentUser;
+        const version = sessionVersion;
+        if (!user || lockBusy) return;
+        ['lock-request-msg', 'lock-password-msg', 'lock-manage-msg'].forEach((id) => hideMsg($(id)));
+        lockBusy = true;
+        renderLock();
+        try {
+            const text = await action(user, () => isCurrentSession(user, version));
+            if (!isCurrentSession(user, version)) return;
+            clearLockForms();
+            showMsg(msgEl, text || successText, 'success');
+        } catch (err) {
+            if (!isCurrentSession(user, version)) return;
+            console.error('Ação de bloqueio falhou', err && err.code);
+            if (!(onError && onError(err))) showMsg(msgEl, lockErrorMessage(err), 'error');
+        } finally {
+            if (isCurrentSession(user, version)) {
+                lockBusy = false;
+                renderLock();
+            }
+        }
+    }
+
+    // Pedir o bloqueio aceita um login da última hora; passado disso o servidor recusa e o campo
+    // da senha da conta aparece. A sessão antiga de um aparelho não consegue pedir bloqueios.
+    $('lock-request-btn').addEventListener('click', async () => {
+        const needsPassword = !$('lock-request-confirm').classList.contains('hidden');
+        const accountPassword = $('lock-request-account-password').value;
+        if (needsPassword && !accountPassword) {
+            showMsg($('lock-request-msg'), 'Informe a senha da sua conta para bloquear.', 'error');
+            $('lock-request-account-password').focus();
+            return;
+        }
+        if (!window.confirm('Bloquear o aplicativo agora? Ele só voltará a abrir com a senha de segurança ou se você liberar por aqui.')) return;
+        await runLockAction($('lock-request-msg'), async (user, stillCurrent) => {
+            if (needsPassword) {
+                await confirmAccountPassword(user, accountPassword);
+                if (!stillCurrent()) return '';
+            }
+            const result = await functions.httpsCallable('securityLockRequest')();
+            const devices = result && result.data ? result.data.devices : 0;
+            return devices > 0
+                ? 'Bloqueio pedido. O aviso foi enviado para ' + devices + (devices === 1 ? ' aparelho.' : ' aparelhos.')
+                : 'Bloqueio pedido. Nenhum aparelho recebeu o aviso agora; o aplicativo trava ao ser aberto com internet.';
+        }, '', (err) => {
+            if (!err || err.code !== 'functions/permission-denied' || needsPassword) return false;
+            $('lock-request-confirm').classList.remove('hidden');
+            showMsg($('lock-request-msg'), 'Para bloquear, confirme a senha da sua conta e toque em "Bloquear app agora" de novo.', 'error');
+            $('lock-request-account-password').focus();
+            return true;
+        });
+    });
+
+    $('lock-password-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const msg = $('lock-password-msg');
+        const newPassword = $('lock-new-password').value;
+        const confirmation = $('lock-confirm-password').value;
+        const accountPassword = $('lock-account-password').value;
+        if (!newPassword || !confirmation || !accountPassword) {
+            showMsg(msg, 'Preencha a senha de segurança, a confirmação e a senha da sua conta.', 'error');
+            return;
+        }
+        if (newPassword.length < 6 || newPassword.length > 64) {
+            showMsg(msg, 'A senha de segurança deve ter de 6 a 64 caracteres.', 'error');
+            $('lock-new-password').focus();
+            return;
+        }
+        if (newPassword !== confirmation) {
+            showMsg(msg, 'A confirmação não corresponde à senha de segurança.', 'error');
+            $('lock-confirm-password').focus();
+            return;
+        }
+        runLockAction(msg, async (user, stillCurrent) => {
+            await confirmAccountPassword(user, accountPassword);
+            if (!stillCurrent()) return '';
+            await functions.httpsCallable('securityLockSetPassword')({ password: newPassword });
+        }, 'Senha de segurança salva. É ela que o aplicativo vai pedir quando estiver bloqueado.');
+    });
+
+    function manageLock(callable, successText, confirmation) {
+        const msg = $('lock-manage-msg');
+        const accountPassword = $('lock-manage-account-password').value;
+        if (!accountPassword) {
+            showMsg(msg, 'Informe a senha da sua conta.', 'error');
+            $('lock-manage-account-password').focus();
+            return;
+        }
+        if (confirmation && !window.confirm(confirmation)) return;
+        runLockAction(msg, async (user, stillCurrent) => {
+            await confirmAccountPassword(user, accountPassword);
+            if (!stillCurrent()) return '';
+            await functions.httpsCallable(callable)();
+        }, successText);
+    }
+
+    $('lock-manage-form').addEventListener('submit', (e) => e.preventDefault());
+    $('lock-release-btn').addEventListener('click', () => {
+        manageLock('securityLockRelease', 'Bloqueio liberado. O aplicativo volta a abrir normalmente.');
+    });
+    $('lock-remove-btn').addEventListener('click', () => {
+        manageLock(
+            'securityLockRemovePassword',
+            'Senha de segurança removida. O aplicativo não pode mais ser bloqueado até você cadastrar outra.',
+            'Remover a senha de segurança? Um bloqueio em andamento também será desfeito.'
+        );
     });
 
     // ===== Perfil =====
