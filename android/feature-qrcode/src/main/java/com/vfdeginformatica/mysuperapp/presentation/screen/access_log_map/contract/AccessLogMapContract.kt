@@ -2,6 +2,7 @@ package com.vfdeginformatica.mysuperapp.presentation.screen.access_log_map.contr
 
 import com.vfdeginformatica.mysuperapp.domain.model.AccessLog
 import com.vfdeginformatica.mysuperapp.domain.model.CityAccessStatistics
+import com.vfdeginformatica.mysuperapp.domain.model.ScanLocationOverride
 
 data class AccessLogMapUiState(
     val isLoading: Boolean = false,
@@ -11,7 +12,12 @@ data class AccessLogMapUiState(
     val errorMessage: String = "",
     val viewMode: MapViewMode = MapViewMode.MAP,
     val selectedLog: AccessLog? = null,
-    val isDeleting: Boolean = false
+    val isDeleting: Boolean = false,
+    /** Locais manuais deste QR; `accessLogs` já vem com eles aplicados. */
+    val locationOverrides: List<ScanLocationOverride> = emptyList(),
+    /** Escolha do local manual em andamento; `null` = fechada. */
+    val locationPicker: LocationPickerState? = null,
+    val isRemovingLocation: Boolean = false
 ) {
     /**
      * Number of accesses originated from an NFC tap.
@@ -25,6 +31,28 @@ data class AccessLogMapUiState(
      */
     val qrAccessCount: Int
         get() = accessLogs.size - nfcAccessCount
+}
+
+/** Escolha do local manual a partir de uma leitura ([log]). */
+data class LocationPickerState(
+    val log: AccessLog,
+    val query: String = "",
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val address: String = "",
+    val city: String = "",
+    val region: String = "",
+    val country: String = "",
+    /** `true` = vale para todas as leituras do QR; `false` = só para a mesma posição aproximada. */
+    val applyToAll: Boolean = false,
+    val isSearching: Boolean = false,
+    val isSaving: Boolean = false,
+    val message: String? = null,
+    /** Muda quando o mapa deve ir até o pino (resultado de busca), não a cada toque no mapa. */
+    val cameraMoves: Int = 0,
+) {
+    val hasPosition: Boolean get() = latitude != null && longitude != null
+    val canSave: Boolean get() = hasPosition && !isSaving && !isSearching
 }
 
 enum class MapViewMode {
@@ -42,6 +70,16 @@ sealed interface AccessLogMapEvent {
     data class OnSelectLog(val log: AccessLog) : AccessLogMapEvent
     data object OnClearSelectedLog : AccessLogMapEvent
     data class OnDeleteLog(val qrCodeId: String, val logId: String) : AccessLogMapEvent
+
+    // Local manual das leituras
+    data class OnEditLocation(val log: AccessLog) : AccessLogMapEvent
+    data class OnLocationQueryChanged(val query: String) : AccessLogMapEvent
+    data object OnSearchLocation : AccessLogMapEvent
+    data class OnLocationPinMoved(val latitude: Double, val longitude: Double) : AccessLogMapEvent
+    data class OnLocationApplyToAllChanged(val applyToAll: Boolean) : AccessLogMapEvent
+    data object OnSaveLocation : AccessLogMapEvent
+    data object OnDismissLocationPicker : AccessLogMapEvent
+    data class OnRemoveManualLocation(val log: AccessLog) : AccessLogMapEvent
 }
 
 sealed interface AccessLogMapEffect {

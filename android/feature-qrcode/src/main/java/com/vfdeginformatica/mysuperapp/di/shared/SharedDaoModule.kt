@@ -6,6 +6,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.functions.FirebaseFunctions
 import com.google.firebase.storage.FirebaseStorage
+import com.vfdeginformatica.mysuperapp.data.local.AndroidAddressGeocoder
 import com.vfdeginformatica.mysuperapp.data.local.datasource.AndroidSecurityLockClock
 import com.vfdeginformatica.mysuperapp.data.local.datasource.SecurityLockClock
 import com.vfdeginformatica.mysuperapp.data.local.datasource.SecurityLockLocalStorage
@@ -20,12 +21,15 @@ import com.vfdeginformatica.mysuperapp.data.remote.datasource.QrCodeDao
 import com.vfdeginformatica.mysuperapp.data.remote.datasource.QrCodeDaoImpl
 import com.vfdeginformatica.mysuperapp.data.remote.datasource.QrImageStorageDao
 import com.vfdeginformatica.mysuperapp.data.remote.datasource.QrImageStorageDaoImpl
+import com.vfdeginformatica.mysuperapp.data.remote.datasource.ScanLocationDao
+import com.vfdeginformatica.mysuperapp.data.remote.datasource.ScanLocationDaoImpl
 import com.vfdeginformatica.mysuperapp.data.remote.datasource.SecurityLockRemoteDao
 import com.vfdeginformatica.mysuperapp.data.remote.datasource.SecurityLockRemoteDaoImpl
 import com.vfdeginformatica.mysuperapp.data.remote.datasource.SpotifyRemoteDao
 import com.vfdeginformatica.mysuperapp.data.remote.datasource.SpotifyRemoteDaoImpl
 import com.vfdeginformatica.mysuperapp.data.remote.datasource.UserRemoteDao
 import com.vfdeginformatica.mysuperapp.data.remote.datasource.UserRemoteDaoImpl
+import com.vfdeginformatica.mysuperapp.domain.repository.AddressGeocoder
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -66,6 +70,16 @@ object SharedDaoModule {
     @Singleton
     fun provideQrCodeAccessLogDao(): QrCodeAccessLogDao =
         QrCodeAccessLogDaoImpl(db = FirebaseFirestore.getInstance())
+
+    @Provides
+    @Singleton
+    fun provideScanLocationDao(): ScanLocationDao =
+        ScanLocationDaoImpl(db = FirebaseFirestore.getInstance())
+
+    @Provides
+    @Singleton
+    fun provideAddressGeocoder(@ApplicationContext context: Context): AddressGeocoder =
+        AndroidAddressGeocoder(context)
 
     @Provides
     @Singleton

@@ -355,6 +355,8 @@ exports.addMuralComment = onRequest(
 
 // ─── FCM Notifications ───────────────────────────────────────────────────────
 
+const scanLocation = require('./scanLocation');
+
 const NOTIFICATION_TYPE_ACCESS = 'access';
 const NOTIFICATION_TYPE_MURAL_COMMENT = 'mural_comment';
 const NOTIFICATION_TYPE_FINANCIAL_REPORT = 'financial_report';
@@ -447,7 +449,20 @@ exports.notifyQrCodeAccess = onDocumentCreated(
     const qrCodeId = event.params.qrCodeId;
     const log = event.data?.data() || {};
 
-    const place = [log.city, log.country].filter(Boolean).join(', ');
+    // Se o dono definiu um local manual para estas leituras, o aviso cita esse endereço.
+    let override = null;
+    try {
+      const overrides = admin.firestore().collection('qrcodes').doc(qrCodeId).collection('location_overrides');
+      const keys = scanLocation.candidateKeys(log);
+      const snapshots = await admin.firestore().getAll(...keys.map((key) => overrides.doc(key)));
+      const byKey = {};
+      snapshots.forEach((snapshot) => { if (snapshot.exists) byKey[snapshot.id] = snapshot.data(); });
+      override = scanLocation.pickOverride(log, byKey);
+    } catch (error) {
+      logger.warn('Location override lookup failed', { qrCodeId, message: error.message });
+    }
+
+    const place = scanLocation.placeLabel(log, override);
     const suffix = place ? ` (${place})` : '';
     const source = log.source === 'nfc' ? 'nfc' : 'qr';
     const originLabel = source === 'nfc' ? 'via NFC' : 'via QR Code';

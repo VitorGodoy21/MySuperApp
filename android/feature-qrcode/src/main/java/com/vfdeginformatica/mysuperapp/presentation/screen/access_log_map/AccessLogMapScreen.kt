@@ -55,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
 import com.google.maps.android.compose.GoogleMap
@@ -62,6 +63,9 @@ import com.google.maps.android.compose.Marker
 import com.google.maps.android.compose.MarkerState
 import com.google.maps.android.compose.rememberCameraPositionState
 import com.vfdeginformatica.mysuperapp.domain.model.AccessLog
+import com.vfdeginformatica.mysuperapp.domain.model.ScanLocationScope
+import com.vfdeginformatica.mysuperapp.domain.model.originalLatitude
+import com.vfdeginformatica.mysuperapp.domain.model.originalLongitude
 import com.vfdeginformatica.mysuperapp.presentation.screen.access_log_map.contract.AccessLogMapEvent
 import com.vfdeginformatica.mysuperapp.presentation.screen.access_log_map.contract.AccessLogMapUiState
 import com.vfdeginformatica.mysuperapp.presentation.screen.access_log_map.contract.MapViewMode
@@ -109,7 +113,7 @@ private fun formatAccessSourceBadge(source: String): String = when (source.lower
     else -> "QR"
 }
 
-private fun Context.hasConfiguredMapsApiKey(): Boolean {
+internal fun Context.hasConfiguredMapsApiKey(): Boolean {
     val appInfo = try {
         packageManager.getApplicationInfo(packageName, PackageManager.GET_META_DATA)
     } catch (_: PackageManager.NameNotFoundException) {
@@ -138,7 +142,20 @@ fun AccessLogMapScreen(
     if (uiState.selectedLog != null) {
         LogDetailBottomSheet(
             log = uiState.selectedLog,
-            onDismiss = { onEvent(AccessLogMapEvent.OnClearSelectedLog) }
+            isRemovingLocation = uiState.isRemovingLocation,
+            onDismiss = { onEvent(AccessLogMapEvent.OnClearSelectedLog) },
+            onEditLocation = { onEvent(AccessLogMapEvent.OnEditLocation(uiState.selectedLog)) },
+            onRemoveLocation = { onEvent(AccessLogMapEvent.OnRemoveManualLocation(uiState.selectedLog)) }
+        )
+    }
+
+    // Escolha do local manual de uma leitura
+    uiState.locationPicker?.let { picker ->
+        val context = LocalContext.current
+        LocationPickerDialog(
+            state = picker,
+            hasMapsApiKey = remember(context) { context.hasConfiguredMapsApiKey() },
+            onEvent = onEvent
         )
     }
 
@@ -231,10 +248,20 @@ private fun MapViewContent(
                 cameraPositionState = cameraPositionState
             ) {
                 logsWithLocation.forEach { log ->
+                    val manual = log.manualLocation
                     Marker(
                         state = MarkerState(position = LatLng(log.latitude!!, log.longitude!!)),
-                        title = log.city,
-                        snippet = "${log.country} - ${log.timestamp}"
+                        title = manual?.address?.ifBlank { null } ?: log.city,
+                        snippet = if (manual != null) {
+                            "Local definido por você - ${log.timestamp}"
+                        } else {
+                            "${log.country} - ${log.timestamp}"
+                        },
+                        // Leituras no local manual têm outra cor; tocar no balão abre os detalhes.
+                        icon = BitmapDescriptorFactory.defaultMarker(
+                            if (manual != null) BitmapDescriptorFactory.HUE_AZURE else BitmapDescriptorFactory.HUE_RED
+                        ),
+                        onInfoWindowClick = { onEvent(AccessLogMapEvent.OnSelectLog(log)) }
                     )
                 }
             }
@@ -727,10 +754,17 @@ private fun LogListItem(
                     color = MaterialTheme.colorScheme.outline
                 )
                 Spacer(modifier = Modifier.height(2.dp))
+                val manual = log.manualLocation
                 Text(
-                    text = "${log.city.ifEmpty { "—" }}, ${log.country.ifEmpty { "—" }}",
+                    text = if (manual != null) {
+                        "Local definido por você: " + manual.address.ifBlank { log.city.ifEmpty { "ponto no mapa" } }
+                    } else {
+                        "${log.city.ifEmpty { "—" }}, ${log.country.ifEmpty { "—" }}"
+                    },
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.outline
+                    color = if (manual != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             IconButton(onClick = onDelete) {
@@ -767,7 +801,10 @@ private fun AccessSourceBadge(source: String) {
 @Composable
 private fun LogDetailBottomSheet(
     log: AccessLog,
-    onDismiss: () -> Unit
+    isRemovingLocation: Boolean,
+    onDismiss: () -> Unit,
+    onEditLocation: () -> Unit,
+    onRemoveLocation: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -803,13 +840,47 @@ private fun LogDetailBottomSheet(
                 DetailRow("timestamp", formatTimestamp(log.timestamp))
             }
 
-            DetailSection(title = "Localização") {
-                DetailRow("Cidade", log.city.ifEmpty { "—" })
-                DetailRow("Região", log.region.ifEmpty { "—" })
-                DetailRow("País", log.country.ifEmpty { "—" })
-                DetailRow("Latitude", log.latitude?.toString() ?: "—")
-                DetailRow("Longitude", log.longitude?.toString() ?: "—")
+            val manual = log.manualLocation
+            if (manual != null) {
+                DetailSection(title = "Local definido por você") {
+                    DetailRow("Endereço", manual.address.ifBlank { "Ponto marcado no mapa" })
+                    DetailRow("Latitude", manual.latitude.toString())
+                    DetailRow("Longitude", manual.longitude.toString())
+                    DetailRow(
+                        "Vale para",
+                        if (manual.scope == ScanLocationScope.ALL) {
+                            "Todas as leituras deste QR"
+                        } else {
+                            "Leituras deste QR com a mesma posição aproximada"
+                        }
+                    )
+                }
+            }
+
+            DetailSection(title = if (manual != null) "Posição aproximada (pelo IP)" else "Localização") {
+                DetailRow("Cidade", (if (manual != null) log.approxCity else log.city).ifEmpty { "—" })
+                DetailRow("Região", (if (manual != null) log.approxRegion else log.region).ifEmpty { "—" })
+                DetailRow("País", (if (manual != null) log.approxCountry else log.country).ifEmpty { "—" })
+                DetailRow("Latitude", log.originalLatitude?.toString() ?: "—")
+                DetailRow("Longitude", log.originalLongitude?.toString() ?: "—")
                 DetailRow("Método", log.method.ifEmpty { "—" })
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Button(onClick = onEditLocation, enabled = !isRemovingLocation) {
+                    Text(if (manual != null) "Alterar local" else "Definir local manualmente")
+                }
+                if (manual != null) {
+                    TextButton(onClick = onRemoveLocation, enabled = !isRemovingLocation) {
+                        Text("Remover local manual", color = MaterialTheme.colorScheme.error)
+                    }
+                }
             }
 
             DetailSection(title = "Dispositivo") {

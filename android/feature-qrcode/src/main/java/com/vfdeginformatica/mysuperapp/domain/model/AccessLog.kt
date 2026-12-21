@@ -32,7 +32,18 @@ data class AccessLog(
     val utmSource: String? = null,
     val utmMedium: String? = null,
     val utmCampaign: String? = null,
-    val source: String = ""
+    val source: String = "",
+    /**
+     * Regra de local manual que está sendo aplicada a esta leitura (ver `withManualLocation`).
+     * Quando presente, latitude, longitude e cidade acima são os do local manual e os campos
+     * `approx*` guardam a posição aproximada gravada pelo servidor.
+     */
+    val manualLocation: ScanLocationOverride? = null,
+    val approxLatitude: Double? = null,
+    val approxLongitude: Double? = null,
+    val approxCity: String = "",
+    val approxRegion: String = "",
+    val approxCountry: String = ""
 )
 
 /**

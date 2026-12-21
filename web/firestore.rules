@@ -40,6 +40,25 @@ service cloud.firestore {
           && (!('vault' in data.featureFlags) || data.featureFlags.vault is bool));
     }
 
+    function validLocationOverride(data, key) {
+      return key.matches('^(all|none|p_-?[0-9]{1,5}_-?[0-9]{1,5})$')
+        && data.keys().hasOnly(['scope', 'latitude', 'longitude', 'address', 'city', 'region', 'country',
+          'approxLatitude', 'approxLongitude', 'approxCity', 'updatedAt'])
+        && data.keys().hasAll(['scope', 'latitude', 'longitude', 'address', 'city', 'region', 'country', 'updatedAt'])
+        && data.scope in ['APPROX', 'ALL']
+        && (data.scope == 'ALL') == (key == 'all')
+        && data.latitude is number && data.latitude >= -90 && data.latitude <= 90
+        && data.longitude is number && data.longitude >= -180 && data.longitude <= 180
+        && data.address is string && data.address.size() <= 200
+        && data.city is string && data.city.size() <= 100
+        && data.region is string && data.region.size() <= 100
+        && data.country is string && data.country.size() <= 100
+        && (!('approxLatitude' in data) || data.approxLatitude == null || data.approxLatitude is number)
+        && (!('approxLongitude' in data) || data.approxLongitude == null || data.approxLongitude is number)
+        && (!('approxCity' in data) || (data.approxCity is string && data.approxCity.size() <= 100))
+        && data.updatedAt == request.time;
+    }
+
     function validVaultSync(data) {
       return data.keys().hasOnly(['schema', 'revision', 'ciphertext', 'updatedAt'])
         && data.schema == 1
@@ -175,6 +194,14 @@ service cloud.firestore {
         allow read: if isQrOwner(qrId);
         allow delete: if isQrOwner(qrId);
         allow create, update: if false;
+      }
+
+      // Local manual das leituras: regras do dono, aplicadas pelo app na hora de mostrar os
+      // acessos. A chave é o ponto aproximado (`p_<lat*100>_<lon*100>`), `none` (leituras sem
+      // posição) ou `all` (o QR fica fixo em um endereço).
+      match /location_overrides/{key} {
+        allow read, delete: if isQrOwner(qrId);
+        allow create, update: if isQrOwner(qrId) && validLocationOverride(request.resource.data, key);
       }
     }
 

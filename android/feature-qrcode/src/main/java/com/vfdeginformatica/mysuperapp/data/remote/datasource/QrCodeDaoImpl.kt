@@ -123,8 +123,9 @@ class QrCodeDaoImpl(
     override suspend fun deleteComments(qrCodeId: String): Boolean =
         deleteSubcollection(qrCodeId, "comments")
 
+    // Os locais manuais das leituras só fazem sentido junto com os acessos: saem na mesma etapa.
     override suspend fun deleteAccessLogs(qrCodeId: String): Boolean =
-        deleteSubcollection(qrCodeId, "access_logs")
+        deleteSubcollection(qrCodeId, "access_logs") && deleteSubcollection(qrCodeId, ScanLocationDaoImpl.COLLECTION)
 
     private suspend fun deleteSubcollection(qrCodeId: String, name: String): Boolean {
         return try {
