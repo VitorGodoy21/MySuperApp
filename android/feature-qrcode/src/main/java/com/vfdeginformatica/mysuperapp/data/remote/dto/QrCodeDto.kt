@@ -14,6 +14,7 @@ data class QrCodeDto(
     var userId: String = "",
     var imageUrl: String = "",
     var imagePath: String = "",
+    var videoUrl: String = "",
     var spotifyUri: String = "",
     var spotifyName: String = "",
     var spotifySubtitle: String = "",

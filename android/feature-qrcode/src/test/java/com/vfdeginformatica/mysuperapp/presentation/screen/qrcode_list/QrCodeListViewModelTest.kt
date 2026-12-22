@@ -125,4 +125,47 @@ class QrCodeListViewModelTest {
         assertTrue(imageRepository.uploads.isEmpty())
         assertTrue(qrRepository.updates.isEmpty())
     }
+
+    @Test
+    fun `VIDEO creation stores the trimmed link and message, not a redirect`() = runTest(testDispatcher) {
+        viewModel.onEvent(
+            QrCodeListEvent.OnCreateQrCode(
+                type = QrCodeType.VIDEO,
+                identifier = "Clipe",
+                redirectUrl = " https://youtu.be/dQw4w9WgXcQ ",
+                text = " Olha isso "
+            )
+        )
+        advanceUntilIdle()
+
+        val created = qrRepository.created.single()
+        assertEquals(QrCodeType.VIDEO, created.type)
+        assertEquals("https://youtu.be/dQw4w9WgXcQ", created.videoUrl)
+        assertEquals("Olha isso", created.text)
+        assertEquals("", created.redirectUrl)
+    }
+
+    @Test
+    fun `VIDEO creation with a link that is not from YouTube is rejected`() = runTest(testDispatcher) {
+        viewModel.onEvent(
+            QrCodeListEvent.OnCreateQrCode(type = QrCodeType.VIDEO, identifier = "Clipe", redirectUrl = "https://vimeo.com/1")
+        )
+        advanceUntilIdle()
+
+        assertTrue(qrRepository.created.isEmpty())
+    }
+
+    @Test
+    fun `other types never carry a video link`() = runTest(testDispatcher) {
+        viewModel.onEvent(
+            QrCodeListEvent.OnCreateQrCode(
+                type = QrCodeType.REDIRECT, identifier = "R", redirectUrl = "https://youtu.be/dQw4w9WgXcQ"
+            )
+        )
+        advanceUntilIdle()
+
+        val created = qrRepository.created.single()
+        assertEquals("", created.videoUrl)
+        assertEquals("https://youtu.be/dQw4w9WgXcQ", created.redirectUrl)
+    }
 }

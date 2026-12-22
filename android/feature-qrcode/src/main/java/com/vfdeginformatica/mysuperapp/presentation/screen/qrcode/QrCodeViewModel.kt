@@ -6,6 +6,7 @@ import com.vfdeginformatica.mysuperapp.common.Resource
 import com.vfdeginformatica.mysuperapp.data.local.ImageCompressor
 import com.vfdeginformatica.mysuperapp.domain.model.QrCode
 import com.vfdeginformatica.mysuperapp.domain.model.QrCodeType
+import com.vfdeginformatica.mysuperapp.domain.model.QrVideoLink
 import com.vfdeginformatica.mysuperapp.domain.model.withSpotifyTarget
 import com.vfdeginformatica.mysuperapp.domain.use_case.qrcode.DeleteQrImageUseCase
 import com.vfdeginformatica.mysuperapp.domain.use_case.qrcode.DeleteQrCodeUseCase
@@ -96,6 +97,12 @@ class QrCodeViewModel(
                 )
             }
 
+            is QrCodeEvent.OnVideoUrlChanged -> {
+                _uiState.value = _uiState.value.copy(
+                    qrCode = _uiState.value.qrCode?.copy(videoUrl = event.url.take(QrVideoLink.MAX_LENGTH))
+                )
+            }
+
             is QrCodeEvent.OnImagePicked -> {
                 _uiState.value = _uiState.value.copy(pendingImageUri = event.uri)
             }
@@ -132,7 +139,7 @@ class QrCodeViewModel(
     private fun onTypeChanged(type: QrCodeType) {
         val state = _uiState.value
         val current = state.qrCode ?: return
-        val keepsText = type == QrCodeType.TEXT || type == QrCodeType.IMAGE
+        val keepsText = type == QrCodeType.TEXT || type == QrCodeType.IMAGE || type == QrCodeType.VIDEO
         val leavingImage = current.type == QrCodeType.IMAGE && type != QrCodeType.IMAGE
         val returningToImage = type == QrCodeType.IMAGE && state.pendingDeletePath.isNotEmpty()
 
@@ -141,6 +148,7 @@ class QrCodeViewModel(
                 type = type,
                 redirectUrl = if (type == QrCodeType.REDIRECT) current.redirectUrl else "",
                 text = if (keepsText) current.text else "",
+                videoUrl = if (type == QrCodeType.VIDEO) current.videoUrl else "",
                 imageUrl = when {
                     leavingImage -> ""
                     returningToImage -> state.pendingDeleteUrlBackup
@@ -182,10 +190,15 @@ class QrCodeViewModel(
             return
         }
 
+        if (qrCode.type == QrCodeType.VIDEO && qrCode.video == null) {
+            sendEffect(QrCodeEffect.ShowToast(QrVideoLink.INVALID_MESSAGE))
+            return
+        }
+
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true, errorMessage = "")
 
-            var toSave = qrCode
+            var toSave = qrCode.copy(videoUrl = qrCode.videoUrl.trim())
             var replacedPath = ""
             val pendingUri = state.pendingImageUri
             if (qrCode.type == QrCodeType.IMAGE && pendingUri != null) {

@@ -10,6 +10,7 @@ sealed interface QrCodeEvent {
     data class OnRedirectUrlChanged(val url: String) : QrCodeEvent
     data class OnTypeChanged(val type: QrCodeType) : QrCodeEvent
     data class OnTextChanged(val text: String) : QrCodeEvent
+    data class OnVideoUrlChanged(val url: String) : QrCodeEvent
     data class OnImagePicked(val uri: Uri) : QrCodeEvent
     data class OnSpotifyTargetChanged(val target: SpotifyTarget?) : QrCodeEvent
     data object OnSaveQrCode : QrCodeEvent

@@ -10,6 +10,7 @@ sealed interface QrCodeListEvent {
     data class OnCreateQrCode(
         val type: QrCodeType,
         val identifier: String,
+        /** URL digitada no diálogo: destino do redirect ou, no tipo VIDEO, o link do YouTube. */
         val redirectUrl: String = "",
         val text: String = "",
         val imageUri: Uri? = null,

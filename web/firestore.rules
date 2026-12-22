@@ -153,6 +153,11 @@ service cloud.firestore {
     }
 
     match /qrcodes/{qrId} {
+      // Link do YouTube do tipo VIDEO; a página pública só incorpora o identificador extraído dele
+      function validVideoUrl(data) {
+        return !('videoUrl' in data) || (data.videoUrl is string && data.videoUrl.size() <= 500);
+      }
+
       // Leitura pública de um QR Code específico
       allow get: if true;
 
@@ -163,6 +168,7 @@ service cloud.firestore {
       allow update: if isAuthenticated()
         && resource.data.userId == request.auth.uid
         && request.resource.data.userId == resource.data.userId
+        && validVideoUrl(request.resource.data)
         && validSpotifyFields(request.resource.data);
 
       // O usuário autenticado pode criar QR Codes próprios com os campos esperados
@@ -177,6 +183,7 @@ service cloud.firestore {
         && request.resource.data.text is string
         && (!('imageUrl' in request.resource.data) || request.resource.data.imageUrl is string)
         && (!('imagePath' in request.resource.data) || request.resource.data.imagePath is string)
+        && validVideoUrl(request.resource.data)
         && validSpotifyFields(request.resource.data);
 
       // O dono autenticado pode excluir o próprio QR Code

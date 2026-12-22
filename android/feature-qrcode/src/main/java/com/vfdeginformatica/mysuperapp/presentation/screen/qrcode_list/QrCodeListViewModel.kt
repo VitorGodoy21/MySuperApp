@@ -7,6 +7,7 @@ import com.vfdeginformatica.mysuperapp.common.Resource
 import com.vfdeginformatica.mysuperapp.data.local.ImageCompressor
 import com.vfdeginformatica.mysuperapp.domain.model.QrCode
 import com.vfdeginformatica.mysuperapp.domain.model.QrCodeType
+import com.vfdeginformatica.mysuperapp.domain.model.QrVideoLink
 import com.vfdeginformatica.mysuperapp.domain.model.SpotifyTarget
 import com.vfdeginformatica.mysuperapp.domain.model.withSpotifyTarget
 import com.vfdeginformatica.mysuperapp.domain.use_case.qrcode.CreateQrCodeUseCase
@@ -110,6 +111,15 @@ class QrCodeListViewModel @Inject constructor(
             return
         }
 
+        // Para VIDEO, a URL digitada no diálogo é o link do YouTube.
+        val videoUrl = if (type == QrCodeType.VIDEO) redirectUrl.trim() else ""
+        if (type == QrCodeType.VIDEO && QrVideoLink.parse(videoUrl) == null) {
+            viewModelScope.launch {
+                _effect.emit(QrCodeListEffect.ShowToast(QrVideoLink.INVALID_MESSAGE))
+            }
+            return
+        }
+
         val trimmedIdentifier = identifier.trim()
 
         val pendingQrCode = QrCode(
@@ -118,7 +128,8 @@ class QrCodeListViewModel @Inject constructor(
             redirectUrl = if (type == QrCodeType.REDIRECT) redirectUrl.trim() else "",
             staticUrl = "",
             type = type,
-            text = if (type == QrCodeType.TEXT || type == QrCodeType.IMAGE) text.trim() else "",
+            text = if (type == QrCodeType.TEXT || type == QrCodeType.IMAGE || type == QrCodeType.VIDEO) text.trim() else "",
+            videoUrl = videoUrl,
             userId = ""
         ).withSpotifyTarget(if (type == QrCodeType.SPOTIFY) spotifyTarget else null)
 

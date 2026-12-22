@@ -187,6 +187,42 @@
             word-break: break-word;
         }
 
+        .video-container {
+            margin: 0;
+            text-align: center;
+        }
+
+        .video-frame {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 16 / 9;
+            margin: 0 auto;
+            border-radius: 12px;
+            overflow: hidden;
+            background: #000;
+        }
+
+        /* Shorts são verticais: limita a altura para a mensagem continuar visível. */
+        .video-frame.short {
+            aspect-ratio: 9 / 16;
+            width: min(100%, calc(70vh * 9 / 16));
+        }
+
+        .video-frame iframe {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            border: 0;
+        }
+
+        .video-link {
+            display: inline-block;
+            margin-top: 14px;
+            font-size: 13px;
+            color: #777;
+        }
+
         .image-overlay {
             position: fixed;
             inset: 0;
@@ -681,6 +717,93 @@
         container.appendChild(textDiv);
     }
 
+    // <youtube-link>
+    // Mesma regra de QrVideoLink.parse no app Android; os casos de teste são compartilhados
+    // (web/functions/test/fixtures/youtubeLinks.txt).
+    function parseYouTubeLink(raw) {
+        if (typeof raw !== 'string') return null;
+        const text = raw.trim();
+        if (!text || text.length > 500 || /\s/.test(text)) return null;
+
+        let url;
+        try {
+            url = new URL(text.includes('://') ? text : 'https://' + text);
+        } catch (error) {
+            return null;
+        }
+        if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+
+        const host = url.hostname.toLowerCase().replace(/^www\./, '').replace(/^m\./, '').replace(/^music\./, '');
+        const segments = url.pathname.split('/').filter(Boolean);
+        let id = null;
+        let isShort = false;
+
+        if (host === 'youtu.be') {
+            id = segments[0];
+        } else if (host !== 'youtube.com' && host !== 'youtube-nocookie.com') {
+            return null;
+        } else if (segments[0] === 'watch') {
+            const pair = url.search.slice(1).split('&').find(part => part.startsWith('v='));
+            id = pair ? pair.slice(2) : null;
+        } else if (segments.length >= 2 && ['shorts', 'live', 'embed', 'v'].includes(segments[0])) {
+            id = segments[1];
+            isShort = segments[0] === 'shorts';
+        } else {
+            return null;
+        }
+
+        return typeof id === 'string' && /^[A-Za-z0-9_-]{11}$/.test(id) ? { id, isShort } : null;
+    }
+
+    function youTubeEmbedUrl(video) {
+        return 'https://www.youtube-nocookie.com/embed/' + video.id + '?autoplay=1&mute=1&playsinline=1&rel=0';
+    }
+    // </youtube-link>
+
+    function showVideo(videoUrl, message) {
+        const video = parseYouTubeLink(videoUrl);
+        if (!video) {
+            showError('Vídeo não configurado', 'Este QR Code ainda não possui um vídeo válido.');
+            return;
+        }
+
+        const container = document.querySelector('.container');
+        container.innerHTML = '';
+
+        const figure = document.createElement('figure');
+        figure.className = 'video-container';
+
+        const frame = document.createElement('div');
+        frame.className = video.isShort ? 'video-frame short' : 'video-frame';
+        const player = document.createElement('iframe');
+        player.src = youTubeEmbedUrl(video);
+        player.title = message || 'Vídeo do QR Code';
+        player.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+        player.allowFullscreen = true;
+        // O YouTube recusa a incorporação quando não recebe a origem da página.
+        player.referrerPolicy = 'strict-origin-when-cross-origin';
+        frame.appendChild(player);
+        figure.appendChild(frame);
+
+        if (message) {
+            const figcaption = document.createElement('figcaption');
+            figcaption.className = 'image-caption';
+            figcaption.textContent = message;
+            figure.appendChild(figcaption);
+        }
+
+        // Saída para vídeos cujo dono não permite a incorporação em outros sites.
+        const link = document.createElement('a');
+        link.className = 'video-link';
+        link.href = 'https://www.youtube.com/watch?v=' + video.id;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = 'Assistir no YouTube';
+        figure.appendChild(link);
+
+        container.appendChild(figure);
+    }
+
     function showImage(imageUrl, caption) {
         if (typeof imageUrl !== 'string' || !/^https:\/\//.test(imageUrl)) {
             showError('Imagem não configurada', 'Este QR Code ainda não possui uma imagem válida.');
@@ -1155,6 +1278,9 @@
                     } else if (type === 'IMAGE') {
                         trackScanInBackground(id);
                         showImage(data.imageUrl || '', data.text || '');
+                    } else if (type === 'VIDEO') {
+                        trackScanInBackground(id);
+                        showVideo(data.videoUrl || '', data.text || '');
                     } else if (type === 'MURAL') {
                         trackScanInBackground(id);
                         showMural(id);

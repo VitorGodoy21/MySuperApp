@@ -35,6 +35,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.vfdeginformatica.mysuperapp.domain.model.QrCodeType
+import com.vfdeginformatica.mysuperapp.domain.model.QrVideoLink
 import com.vfdeginformatica.mysuperapp.domain.model.SpotifyTarget
 import com.vfdeginformatica.mysuperapp.presentation.components.QrImagePickerField
 import com.vfdeginformatica.mysuperapp.presentation.screen.qrcode.spotify.SpotifyPickerDialog
@@ -72,6 +73,7 @@ fun QrCodeListScreen(
         QrCodeType.MURAL -> true
         QrCodeType.IMAGE -> imageUri != null
         QrCodeType.SPOTIFY -> spotifyTarget != null
+        QrCodeType.VIDEO -> QrVideoLink.parse(trimmedRedirectUrl) != null
     }
 
     if (showSpotifyPicker) {
@@ -182,6 +184,34 @@ fun QrCodeListScreen(
                                 )
                             }
 
+                            QrCodeType.VIDEO -> {
+                                val linkTyped = trimmedRedirectUrl.isNotEmpty()
+                                OutlinedTextField(
+                                    value = redirectUrl,
+                                    onValueChange = { redirectUrl = it },
+                                    label = { Text("Link do vídeo no YouTube") },
+                                    placeholder = { Text("https://youtu.be/...") },
+                                    isError = linkTyped && !isTypeValueValid,
+                                    supportingText = {
+                                        Text(
+                                            if (linkTyped && !isTypeValueValid) QrVideoLink.INVALID_MESSAGE
+                                            else "O vídeo começa sozinho, sem som, quando o QR é lido."
+                                        )
+                                    },
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                                    modifier = Modifier.fillMaxWidth(),
+                                    singleLine = true
+                                )
+                                OutlinedTextField(
+                                    value = text,
+                                    onValueChange = { text = it },
+                                    label = { Text("Mensagem (opcional)") },
+                                    placeholder = { Text("Texto exibido abaixo do vídeo") },
+                                    modifier = Modifier.fillMaxWidth(),
+                                    minLines = 2
+                                )
+                            }
+
                             QrCodeType.SPOTIFY -> {
                                 Text(
                                     text = "Ao ler a tag, a playlist ou música escolhida toca no dispositivo Spotify Connect selecionado (ex.: grupo de Alexas).",
@@ -271,6 +301,7 @@ private fun QrCodeType.toLabel(): String = when (this) {
     QrCodeType.MURAL -> "Mural"
     QrCodeType.IMAGE -> "Imagem"
     QrCodeType.SPOTIFY -> "Spotify"
+    QrCodeType.VIDEO -> "Vídeo"
 }
 
 @Preview(showBackground = true)

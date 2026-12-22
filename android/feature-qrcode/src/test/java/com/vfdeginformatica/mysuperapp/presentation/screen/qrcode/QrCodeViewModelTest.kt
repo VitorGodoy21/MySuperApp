@@ -82,6 +82,54 @@ class QrCodeViewModelTest {
         advanceUntilIdle()
     }
 
+    private val videoQr = QrCode(
+        id = "qr2",
+        identifier = "Clipe",
+        redirectUrl = "",
+        staticUrl = "https://baila.space/qr/?id=qr2",
+        type = QrCodeType.VIDEO,
+        text = "Mensagem",
+        videoUrl = "https://youtu.be/dQw4w9WgXcQ"
+    )
+
+    @Test
+    fun `switching to VIDEO keeps the text as message and leaving it clears the link`() = runTest(testDispatcher) {
+        load(videoQr.copy(type = QrCodeType.TEXT, videoUrl = ""))
+
+        viewModel.onEvent(QrCodeEvent.OnTypeChanged(QrCodeType.VIDEO))
+        viewModel.onEvent(QrCodeEvent.OnVideoUrlChanged("https://youtu.be/dQw4w9WgXcQ"))
+        assertEquals("Mensagem", viewModel.uiState.value.qrCode!!.text)
+        assertEquals("dQw4w9WgXcQ", viewModel.uiState.value.qrCode!!.video?.id)
+
+        viewModel.onEvent(QrCodeEvent.OnTypeChanged(QrCodeType.REDIRECT))
+        assertEquals("", viewModel.uiState.value.qrCode!!.videoUrl)
+        assertEquals("", viewModel.uiState.value.qrCode!!.text)
+    }
+
+    @Test
+    fun `VIDEO with an invalid link is not saved`() = runTest(testDispatcher) {
+        load(videoQr)
+
+        viewModel.onEvent(QrCodeEvent.OnVideoUrlChanged("https://example.com/watch?v=dQw4w9WgXcQ"))
+        viewModel.onEvent(QrCodeEvent.OnSaveQrCode)
+        advanceUntilIdle()
+
+        assertTrue(qrRepository.updates.isEmpty())
+    }
+
+    @Test
+    fun `VIDEO with a valid link is saved with the link trimmed`() = runTest(testDispatcher) {
+        load(videoQr)
+
+        viewModel.onEvent(QrCodeEvent.OnVideoUrlChanged(" https://www.youtube.com/shorts/dQw4w9WgXcQ "))
+        viewModel.onEvent(QrCodeEvent.OnSaveQrCode)
+        advanceUntilIdle()
+
+        val saved = qrRepository.updates.single().second
+        assertEquals("https://www.youtube.com/shorts/dQw4w9WgXcQ", saved.videoUrl)
+        assertEquals("Mensagem", saved.text)
+    }
+
     @Test
     fun `switching TEXT to IMAGE keeps text as caption and clears url`() = runTest(testDispatcher) {
         load(imageQr.copy(type = QrCodeType.TEXT, imageUrl = "", imagePath = "", redirectUrl = "https://x"))

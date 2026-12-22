@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -79,6 +80,7 @@ import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.vfdeginformatica.mysuperapp.domain.model.QrCode
 import com.vfdeginformatica.mysuperapp.domain.model.QrCodeType
+import com.vfdeginformatica.mysuperapp.domain.model.QrVideoLink
 import com.vfdeginformatica.mysuperapp.presentation.components.QrImagePickerField
 import com.vfdeginformatica.mysuperapp.presentation.screen.qrcode.spotify.SpotifyPickerDialog
 import com.vfdeginformatica.mysuperapp.presentation.screen.qrcode.spotify.SpotifyTargetField
@@ -366,6 +368,7 @@ fun QrCodeScreen(
                                 QrCodeType.MURAL -> "Mural"
                                 QrCodeType.IMAGE -> "Imagem"
                                 QrCodeType.SPOTIFY -> "Spotify"
+                                QrCodeType.VIDEO -> "Vídeo"
                             },
                             onValueChange = {},
                             readOnly = true,
@@ -413,6 +416,13 @@ fun QrCodeScreen(
                                 text = { Text("Spotify") },
                                 onClick = {
                                     onEvent(QrCodeEvent.OnTypeChanged(QrCodeType.SPOTIFY))
+                                    typeDropdownExpanded = false
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Vídeo") },
+                                onClick = {
+                                    onEvent(QrCodeEvent.OnTypeChanged(QrCodeType.VIDEO))
                                     typeDropdownExpanded = false
                                 }
                             )
@@ -472,6 +482,40 @@ fun QrCodeScreen(
                                 },
                                 label = { Text("Legenda (opcional)") },
                                 placeholder = { Text("Texto exibido abaixo da imagem") },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = false,
+                                maxLines = 4,
+                                shape = RoundedCornerShape(8.dp)
+                            )
+                        }
+
+                        QrCodeType.VIDEO -> {
+                            val linkTyped = qrCode.videoUrl.isNotBlank()
+                            val linkInvalid = linkTyped && qrCode.video == null
+                            OutlinedTextField(
+                                value = qrCode.videoUrl,
+                                onValueChange = { onEvent(QrCodeEvent.OnVideoUrlChanged(it)) },
+                                label = { Text("Link do vídeo no YouTube") },
+                                placeholder = { Text("https://youtu.be/...") },
+                                isError = linkInvalid,
+                                supportingText = {
+                                    Text(
+                                        if (linkInvalid) QrVideoLink.INVALID_MESSAGE
+                                        else "O vídeo começa sozinho, sem som, quando o QR é lido."
+                                    )
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                singleLine = true,
+                                shape = RoundedCornerShape(8.dp)
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            OutlinedTextField(
+                                value = qrCode.text,
+                                onValueChange = { newText ->
+                                    onEvent(QrCodeEvent.OnTextChanged(newText))
+                                },
+                                label = { Text("Mensagem (opcional)") },
+                                placeholder = { Text("Texto exibido abaixo do vídeo") },
                                 modifier = Modifier.fillMaxWidth(),
                                 singleLine = false,
                                 maxLines = 4,
@@ -601,6 +645,42 @@ fun QrCodeScreen(
                         .clip(RoundedCornerShape(12.dp))
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                 )
+                if (qrCode.text.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = qrCode.text,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+
+            if (qrCode.type == QrCodeType.VIDEO) {
+                val video = qrCode.video
+                Spacer(modifier = Modifier.height(8.dp))
+                if (video != null) {
+                    AsyncImage(
+                        model = video.thumbnailUrl,
+                        contentDescription = "Miniatura do vídeo exibido ao escanear",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(16f / 9f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                    )
+                } else {
+                    Text(
+                        text = "O link do vídeo não é do YouTube. Edite o QR Code para corrigir.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.error,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
                 if (qrCode.text.isNotBlank()) {
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(

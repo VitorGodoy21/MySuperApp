@@ -93,6 +93,7 @@ fun QrCodeListItem(
                     QrCodeType.MURAL -> "Mural de comentários"
                     QrCodeType.SPOTIFY -> qrCode.spotifyTarget?.let { "♫ ${it.name} • ${it.deviceName}" }
                         ?: "Spotify (não configurado)"
+                    QrCodeType.VIDEO -> qrCode.text.ifBlank { if (qrCode.video != null) "Vídeo do YouTube" else "Vídeo (link inválido)" }
                     QrCodeType.REDIRECT -> qrCode.redirectUrl.ifEmpty { "Sem URL configurada" }
                 },
                 style = MaterialTheme.typography.bodySmall,

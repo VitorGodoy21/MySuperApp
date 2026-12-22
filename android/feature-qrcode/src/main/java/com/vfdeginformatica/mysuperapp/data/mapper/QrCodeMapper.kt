@@ -28,6 +28,7 @@ fun QrCodeDto.toModel(qrCodeGenerator: QrCodeGenerator): QrCode {
         userId = this.userId,
         imageUrl = this.imageUrl,
         imagePath = this.imagePath,
+        videoUrl = this.videoUrl,
         spotifyUri = this.spotifyUri,
         spotifyName = this.spotifyName,
         spotifySubtitle = this.spotifySubtitle,

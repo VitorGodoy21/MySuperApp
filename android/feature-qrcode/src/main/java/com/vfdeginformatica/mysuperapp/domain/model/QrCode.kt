@@ -8,7 +8,10 @@ enum class QrCodeType {
     TEXT,
     MURAL,
     IMAGE,
-    SPOTIFY
+    SPOTIFY,
+
+    /** Vídeo do YouTube ([QrCode.videoUrl]) com uma mensagem opcional embaixo ([QrCode.text]). */
+    VIDEO
 }
 
 /** Alvo do Spotify (playlist ou música) e dispositivo Spotify Connect de uma Smart Tag SPOTIFY. */
@@ -34,6 +37,8 @@ data class QrCode(
     val userId: String = "",
     val imageUrl: String = "",
     val imagePath: String = "",
+    /** Link do YouTube colado pelo dono (tipo [QrCodeType.VIDEO]); ver [QrVideoLink]. */
+    val videoUrl: String = "",
     val spotifyUri: String = "",
     val spotifyName: String = "",
     val spotifySubtitle: String = "",
@@ -43,6 +48,9 @@ data class QrCode(
     val spotifyShuffle: Boolean = false,
     val qrcodeBitmap: Bitmap? = null
 ) {
+    /** Vídeo reconhecido em [videoUrl], ou `null` quando o link não é do YouTube. */
+    val video: QrVideo? get() = QrVideoLink.parse(videoUrl)
+
     /** Alvo configurado, ou `null` quando a tag ainda não tem playlist/música e dispositivo. */
     val spotifyTarget: SpotifyTarget?
         get() = if (spotifyUri.isBlank() || spotifyDeviceId.isBlank() && spotifyDeviceName.isBlank()) null
@@ -78,6 +86,7 @@ fun QrCode.toDto(): QrCodeDto {
         userId = userId,
         imageUrl = imageUrl,
         imagePath = imagePath,
+        videoUrl = videoUrl,
         spotifyUri = spotifyUri,
         spotifyName = spotifyName,
         spotifySubtitle = spotifySubtitle,

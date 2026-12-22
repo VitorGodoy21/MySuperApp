@@ -55,7 +55,7 @@ class QrCodeMapperTest {
 
     @Test
     fun `unknown type falls back to REDIRECT and empty image fields`() {
-        val model = QrCodeDto(id = "qr1", type = "VIDEO").toModel(generator)
+        val model = QrCodeDto(id = "qr1", type = "HOLOGRAM").toModel(generator)
 
         assertEquals(QrCodeType.REDIRECT, model.type)
         assertEquals("", model.imageUrl)
@@ -84,6 +84,20 @@ class QrCodeMapperTest {
         assertEquals(true, dto.spotifyShuffle)
         assertEquals(QrCodeType.SPOTIFY, restored.type)
         assertEquals(target, restored.spotifyTarget)
+    }
+
+    @Test
+    fun `VIDEO round trip keeps the link and message`() {
+        val dto = QrCode(
+            id = "qr1", redirectUrl = "", type = QrCodeType.VIDEO, text = "Olha", videoUrl = "https://youtu.be/dQw4w9WgXcQ"
+        ).toDto()
+        val restored = dto.toModel(generator)
+
+        assertEquals("VIDEO", dto.type)
+        assertEquals(QrCodeType.VIDEO, restored.type)
+        assertEquals("https://youtu.be/dQw4w9WgXcQ", restored.videoUrl)
+        assertEquals("Olha", restored.text)
+        assertEquals("dQw4w9WgXcQ", restored.video?.id)
     }
 
     @Test
