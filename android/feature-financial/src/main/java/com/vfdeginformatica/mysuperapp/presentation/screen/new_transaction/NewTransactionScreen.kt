@@ -1,5 +1,6 @@
 package com.vfdeginformatica.mysuperapp.presentation.screen.new_transaction
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,26 +10,33 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -37,17 +45,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.vfdeginformatica.mysuperapp.data.remote.dto.CardDto
 import com.vfdeginformatica.mysuperapp.presentation.common.CurrencyVisualTransformation
 import com.vfdeginformatica.mysuperapp.presentation.common.DateField
 import com.vfdeginformatica.mysuperapp.presentation.common.FinancialDatePickerDialog
+import com.vfdeginformatica.mysuperapp.presentation.screen.new_transaction.contract.AmountMode
 import com.vfdeginformatica.mysuperapp.presentation.screen.new_transaction.contract.NewTransactionEvent
 import com.vfdeginformatica.mysuperapp.presentation.screen.new_transaction.contract.NewTransactionUiState
 import com.vfdeginformatica.mysuperapp.presentation.screen.new_transaction.contract.TransactionType
 
-private const val RECURRING_OPTION = "Compra Recorrente"
-private const val CUSTOM_OPTION = "Outro…"
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+/**
+ * Ordem do preenchimento: cartão → crédito/débito → valor (e parcelas) → recorrência → título,
+ * data, categorias e descrição. Os botões de salvar ficam fixos no rodapé.
+ */
 @Composable
 fun NewTransactionScreen(
     uiState: NewTransactionUiState,
@@ -55,16 +65,6 @@ fun NewTransactionScreen(
     modifier: Modifier = Modifier,
     onNewCard: () -> Unit = {},
 ) {
-    var cardMenuExpanded by remember { mutableStateOf(false) }
-    var paymentMethodMenuExpanded by remember { mutableStateOf(false) }
-    var installmentsMenuExpanded by remember { mutableStateOf(false) }
-
-    val selectedCard = remember(uiState.cardId, uiState.availableCards) {
-        uiState.availableCards?.find { it.id == uiState.cardId }
-    }
-    val selectedCardLabel = selectedCard?.bank ?: ""
-    val availablePaymentMethods = selectedCard?.paymentMethods ?: emptyList()
-
     if (uiState.showDatePicker) {
         FinancialDatePickerDialog(
             initialDate = uiState.date,
@@ -74,33 +74,41 @@ fun NewTransactionScreen(
     }
 
     if (uiState.isLoadingCards || uiState.isLoadingCategories) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator()
         }
-    } else {
+        return
+    }
+
+    val isExpense = uiState.transactionType == TransactionType.EXPENSE
+
+    Column(modifier = modifier.fillMaxSize()) {
         Column(
-            modifier = modifier
-                .fillMaxSize()
-                .padding(16.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            // 1. Campos Iniciais
+            CardSection(uiState, onEvent, onNewCard)
+
+            if (isExpense && uiState.cardId.isNotBlank()) {
+                PaymentMethodSection(uiState, onEvent)
+            }
+
+            AmountSection(uiState, onEvent)
+
+            if (!isExpense || uiState.paymentMethod.isNotBlank()) {
+                RecurringRow(uiState, onEvent)
+            }
+
+            uiState.invoiceHint?.let { InvoiceHint(it) }
+
             OutlinedTextField(
                 value = uiState.title,
                 onValueChange = { onEvent(NewTransactionEvent.TitleChanged(it)) },
                 label = { Text("Título") },
                 modifier = Modifier.fillMaxWidth(),
-                singleLine = true
-            )
-
-            OutlinedTextField(
-                value = uiState.amount,
-                onValueChange = { onEvent(NewTransactionEvent.AmountChanged(it)) },
-                label = { Text("Valor") },
-                modifier = Modifier.fillMaxWidth(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                visualTransformation = remember { CurrencyVisualTransformation() },
                 singleLine = true
             )
 
@@ -111,261 +119,331 @@ fun NewTransactionScreen(
                 onClick = { onEvent(NewTransactionEvent.DatePickerToggled(true)) },
             )
 
+            CategorySection(uiState, onEvent)
+
             OutlinedTextField(
                 value = uiState.description,
                 onValueChange = { onEvent(NewTransactionEvent.DescriptionChanged(it)) },
-                label = { Text("Descrição (Opcional)") },
+                label = { Text("Descrição (opcional)") },
                 modifier = Modifier.fillMaxWidth(),
                 minLines = 2
             )
+        }
 
-            // 2. Seção de Cartão e Pagamento
-            Text(
-                text = "Cartão e Pagamento",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold
-            )
-
-            ExposedDropdownMenuBox(
-                expanded = cardMenuExpanded,
-                onExpandedChange = { cardMenuExpanded = it },
+        Surface(tonalElevation = 3.dp) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                OutlinedTextField(
-                    value = selectedCardLabel,
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text("Escolha o Cartão") },
-                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = cardMenuExpanded) },
-                    modifier = Modifier
-                        .menuAnchor()
-                        .fillMaxWidth()
+                val canSave = uiState.isSubmitEnabled && !uiState.isLoading
+                OutlinedButton(
+                    onClick = { onEvent(NewTransactionEvent.SaveAndNewClicked) },
+                    enabled = canSave,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Salvar e lançar outro")
+                }
+                Button(
+                    onClick = { onEvent(NewTransactionEvent.SaveClicked) },
+                    enabled = canSave,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(if (uiState.isLoading) "Salvando..." else "Salvar")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+}
+
+private fun CardDto.chipLabel(): String =
+    if (finalCode.isBlank()) bank else "$bank •••• $finalCode"
+
+@Composable
+private fun CardSection(
+    uiState: NewTransactionUiState,
+    onEvent: (NewTransactionEvent) -> Unit,
+    onNewCard: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        SectionLabel(if (uiState.transactionType == TransactionType.INCOME) "Cartão de destino" else "Cartão")
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            uiState.selectableCards.forEach { card ->
+                FilterChip(
+                    selected = card.id == uiState.cardId,
+                    onClick = { onEvent(NewTransactionEvent.CardIdChanged(card.id)) },
+                    label = { Text(card.chipLabel()) }
                 )
-                ExposedDropdownMenu(
-                    expanded = cardMenuExpanded,
-                    onDismissRequest = { cardMenuExpanded = false },
+            }
+            AssistChip(
+                onClick = onNewCard,
+                label = { Text("Novo cartão") },
+                leadingIcon = {
+                    Icon(
+                        Icons.Default.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(AssistChipDefaults.IconSize)
+                    )
+                }
+            )
+        }
+    }
+}
+
+private fun paymentMethodLabel(method: String): String = when (method) {
+    "CREDIT" -> "Crédito"
+    "DEBIT" -> "Débito"
+    else -> method
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PaymentMethodSection(
+    uiState: NewTransactionUiState,
+    onEvent: (NewTransactionEvent) -> Unit,
+) {
+    val methods = uiState.selectedCard?.paymentMethods.orEmpty()
+    when {
+        methods.size > 1 -> SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            methods.forEachIndexed { index, method ->
+                SegmentedButton(
+                    selected = uiState.paymentMethod == method,
+                    onClick = { onEvent(NewTransactionEvent.PaymentMethodChanged(method)) },
+                    shape = SegmentedButtonDefaults.itemShape(index = index, count = methods.size)
                 ) {
-                    uiState.selectableCards.forEach { card ->
-                        DropdownMenuItem(
-                            text = { Text(card.bank) },
-                            onClick = {
-                                onEvent(NewTransactionEvent.CardIdChanged(card.id))
-                                cardMenuExpanded = false
-                            }
-                        )
-                    }
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = "＋ Cadastrar novo cartão",
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        },
-                        onClick = {
-                            cardMenuExpanded = false
-                            onNewCard()
-                        }
-                    )
+                    Text(paymentMethodLabel(method))
                 }
             }
+        }
 
-            // 3. Método de Pagamento (apenas para Despesas)
-            if (uiState.transactionType == TransactionType.EXPENSE && uiState.cardId.isNotBlank()) {
-                if (availablePaymentMethods.size > 1) {
-                    ExposedDropdownMenuBox(
-                        expanded = paymentMethodMenuExpanded,
-                        onExpandedChange = { paymentMethodMenuExpanded = it },
-                    ) {
-                        OutlinedTextField(
-                            value = uiState.paymentMethod,
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text("Método de Pagamento") },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = paymentMethodMenuExpanded) },
-                            modifier = Modifier
-                                .menuAnchor()
-                                .fillMaxWidth()
-                        )
-                        ExposedDropdownMenu(
-                            expanded = paymentMethodMenuExpanded,
-                            onDismissRequest = { paymentMethodMenuExpanded = false },
-                        ) {
-                            availablePaymentMethods.forEach { method ->
-                                DropdownMenuItem(
-                                    text = { Text(method) },
-                                    onClick = {
-                                        onEvent(NewTransactionEvent.PaymentMethodChanged(method))
-                                        paymentMethodMenuExpanded = false
-                                    }
-                                )
-                            }
-                        }
+        methods.size == 1 -> Text(
+            text = "Este cartão só aceita ${paymentMethodLabel(methods.first()).lowercase()}.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        else -> Text(
+            text = "Este cartão não tem crédito nem débito cadastrado. Ajuste em Cartões.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AmountSection(
+    uiState: NewTransactionUiState,
+    onEvent: (NewTransactionEvent) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedTextField(
+            value = uiState.amount,
+            onValueChange = { onEvent(NewTransactionEvent.AmountChanged(it)) },
+            label = {
+                Text(
+                    when {
+                        !uiState.isInstallmentPurchase -> "Valor"
+                        uiState.amountMode == AmountMode.INSTALLMENT -> "Valor de cada parcela"
+                        else -> "Valor total da compra"
                     }
-                } else if (availablePaymentMethods.size == 1) {
-                    OutlinedTextField(
-                        value = uiState.paymentMethod,
-                        onValueChange = {},
-                        readOnly = true,
-                        label = { Text("Método de Pagamento") },
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = false
-                    )
-                }
-            }
+                )
+            },
+            modifier = Modifier.fillMaxWidth(),
+            textStyle = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+            visualTransformation = remember { CurrencyVisualTransformation() },
+            singleLine = true
+        )
 
-            // Recorrência para Receitas (ex.: salário — usado na projeção do próximo mês)
-            if (uiState.transactionType == TransactionType.INCOME) {
+        if (uiState.isCredit && !uiState.isRecurring) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                SectionLabel("Parcelas")
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Receita recorrente",
-                            style = MaterialTheme.typography.labelLarge
-                        )
-                        Text(
-                            text = "Ex.: salário. Entra na projeção dos próximos meses.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                    NewTransactionUiState.INSTALLMENT_QUICK_OPTIONS.forEach { option ->
+                        FilterChip(
+                            selected = !uiState.isCustomInstallments && uiState.installments == option.toString(),
+                            onClick = { onEvent(NewTransactionEvent.InstallmentOptionSelected(option)) },
+                            label = { Text(if (option == 1) "À vista" else "${option}x") }
                         )
                     }
-                    Switch(
-                        checked = uiState.isRecurring,
-                        onCheckedChange = { onEvent(NewTransactionEvent.RecurringChanged(it)) }
+                    FilterChip(
+                        selected = uiState.isCustomInstallments,
+                        onClick = { onEvent(NewTransactionEvent.CustomInstallmentsSelected) },
+                        label = { Text("Outro") }
                     )
                 }
             }
 
-            // Campos Adicionais (Apenas para Despesas)
-            if (uiState.transactionType == TransactionType.EXPENSE) {
-                // Recorrência para Débito (ex.: assinatura debitada em conta)
-                if (uiState.paymentMethod == "DEBIT") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Compra recorrente",
-                                style = MaterialTheme.typography.labelLarge
-                            )
-                            Text(
-                                text = "Repete todo mês. Entra na projeção dos próximos meses.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Switch(
-                            checked = uiState.isRecurring,
-                            onCheckedChange = { onEvent(NewTransactionEvent.RecurringChanged(it)) }
+            if (uiState.isCustomInstallments) {
+                val focusRequester = remember { FocusRequester() }
+                LaunchedEffect(Unit) { focusRequester.requestFocus() }
+                OutlinedTextField(
+                    value = uiState.installments,
+                    onValueChange = { onEvent(NewTransactionEvent.InstallmentsChanged(it)) },
+                    label = { Text("Quantidade de parcelas") },
+                    singleLine = true,
+                    isError = uiState.installmentsError != null,
+                    supportingText = {
+                        Text(
+                            uiState.installmentsError
+                                ?: "De ${NewTransactionUiState.MIN_INSTALLMENTS} a ${NewTransactionUiState.MAX_INSTALLMENTS} parcelas"
                         )
-                    }
-                }
-
-                // 4. Campo de Parcelas e Recorrência (Apenas para CRÉDITO)
-                if (uiState.paymentMethod == "CREDIT") {
-                    val installmentOptions = listOf(RECURRING_OPTION) +
-                        NewTransactionUiState.INSTALLMENT_QUICK_OPTIONS.map { it.toString() } +
-                        listOf(CUSTOM_OPTION)
-
-                    ExposedDropdownMenuBox(
-                        expanded = installmentsMenuExpanded,
-                        onExpandedChange = { installmentsMenuExpanded = it },
-                    ) {
-                        OutlinedTextField(
-                            value = when {
-                                uiState.isRecurring -> RECURRING_OPTION
-                                uiState.isCustomInstallments -> CUSTOM_OPTION
-                                else -> uiState.installments
-                            },
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text("Número de Parcelas / Recorrência") },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = installmentsMenuExpanded) },
-                            modifier = Modifier
-                                .menuAnchor()
-                                .fillMaxWidth()
-                        )
-                        ExposedDropdownMenu(
-                            expanded = installmentsMenuExpanded,
-                            onDismissRequest = { installmentsMenuExpanded = false },
-                        ) {
-                            installmentOptions.forEach { option ->
-                                DropdownMenuItem(
-                                    text = { Text(option) },
-                                    onClick = {
-                                        when (option) {
-                                            RECURRING_OPTION -> {
-                                                onEvent(NewTransactionEvent.InstallmentOptionSelected(1))
-                                                onEvent(NewTransactionEvent.RecurringChanged(true))
-                                            }
-                                            CUSTOM_OPTION -> onEvent(NewTransactionEvent.CustomInstallmentsSelected)
-                                            else -> onEvent(NewTransactionEvent.InstallmentOptionSelected(option.toInt()))
-                                        }
-                                        installmentsMenuExpanded = false
-                                    }
-                                )
-                            }
-                        }
-                    }
-
-                    if (uiState.isCustomInstallments && !uiState.isRecurring) {
-                        val focusRequester = remember { FocusRequester() }
-                        LaunchedEffect(Unit) { focusRequester.requestFocus() }
-                        OutlinedTextField(
-                            value = uiState.installments,
-                            onValueChange = { onEvent(NewTransactionEvent.InstallmentsChanged(it)) },
-                            label = { Text("Quantidade de parcelas") },
-                            singleLine = true,
-                            isError = uiState.installmentsError != null,
-                            supportingText = {
-                                Text(
-                                    uiState.installmentsError
-                                        ?: "De ${NewTransactionUiState.MIN_INSTALLMENTS} a ${NewTransactionUiState.MAX_INSTALLMENTS} parcelas"
-                                )
-                            },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .focusRequester(focusRequester)
-                        )
-                    }
-                }
+                    },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(focusRequester)
+                )
             }
+        }
 
-            // Categorias (filtradas pelo tipo: despesa ou receita)
-            if (uiState.categoriesForType.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (uiState.isInstallmentPurchase) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                SectionLabel("O valor informado é")
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    SegmentedButton(
+                        selected = uiState.amountMode == AmountMode.TOTAL,
+                        onClick = { onEvent(NewTransactionEvent.AmountModeChanged(AmountMode.TOTAL)) },
+                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
+                    ) {
+                        Text("Valor total")
+                    }
+                    SegmentedButton(
+                        selected = uiState.amountMode == AmountMode.INSTALLMENT,
+                        onClick = { onEvent(NewTransactionEvent.AmountModeChanged(AmountMode.INSTALLMENT)) },
+                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
+                    ) {
+                        Text("Valor da parcela")
+                    }
+                }
+                uiState.installmentSummary?.let { summary ->
                     Text(
-                        text = "Categorias",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = summary,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 4.dp)
                     )
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        uiState.categoriesForType.forEach { category ->
-                            val isSelected = uiState.selectedCategories.any { it.id == category.id }
-                            FilterChip(
-                                selected = isSelected,
-                                onClick = { onEvent(NewTransactionEvent.CategoryToggled(category.id)) },
-                                label = { Text(category.title) }
-                            )
-                        }
-                    }
                 }
             }
+        }
+    }
+}
 
-            Button(
-                onClick = { onEvent(NewTransactionEvent.SaveClicked) },
-                modifier = Modifier.fillMaxWidth(),
-                enabled = uiState.isSubmitEnabled && !uiState.isLoading,
-            ) {
-                Text(if (uiState.isLoading) "Salvando..." else "Salvar Transação")
+@Composable
+private fun RecurringRow(
+    uiState: NewTransactionUiState,
+    onEvent: (NewTransactionEvent) -> Unit,
+) {
+    val isIncome = uiState.transactionType == TransactionType.INCOME
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = if (isIncome) "Receita recorrente" else "Compra recorrente",
+                style = MaterialTheme.typography.labelLarge
+            )
+            Text(
+                text = if (isIncome) {
+                    "Ex.: salário. Entra na projeção dos próximos meses."
+                } else {
+                    "Repete todo mês. Entra na projeção dos próximos meses."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Switch(
+            checked = uiState.isRecurring,
+            onCheckedChange = { onEvent(NewTransactionEvent.RecurringChanged(it)) }
+        )
+    }
+}
+
+@Composable
+private fun InvoiceHint(text: String) {
+    Surface(
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        shape = MaterialTheme.shapes.medium,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Outlined.Info, contentDescription = null, modifier = Modifier.size(18.dp))
+            Text(text = text, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CategorySection(
+    uiState: NewTransactionUiState,
+    onEvent: (NewTransactionEvent) -> Unit,
+) {
+    if (uiState.categoriesForType.isEmpty()) return
+
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        SectionLabel("Categorias")
+
+        // Sugestão pelo título: só entra com o toque
+        if (uiState.pendingSuggestions.isNotEmpty()) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                uiState.pendingSuggestions.forEach { category ->
+                    AssistChip(
+                        onClick = { onEvent(NewTransactionEvent.CategoryToggled(category.id)) },
+                        label = { Text("Sugestão: ${category.title}") },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Default.AutoAwesome,
+                                contentDescription = null,
+                                modifier = Modifier.size(AssistChipDefaults.IconSize)
+                            )
+                        }
+                    )
+                }
+            }
+        }
+
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            uiState.categoriesForType.forEach { category ->
+                FilterChip(
+                    selected = uiState.selectedCategories.any { it.id == category.id },
+                    onClick = { onEvent(NewTransactionEvent.CategoryToggled(category.id)) },
+                    label = { Text(category.title) }
+                )
             }
         }
     }
@@ -377,8 +455,14 @@ fun NewTransactionScreenPreview() {
     NewTransactionScreen(
         uiState = NewTransactionUiState(
             transactionType = TransactionType.EXPENSE,
-            isLoadingCards = false,
-            selectedCategories = listOf()
+            availableCards = listOf(
+                CardDto(id = "c1", bank = "Nubank", finalCode = "1234", paymentMethods = listOf("DEBIT", "CREDIT"), closingDay = 5)
+            ),
+            cardId = "c1",
+            paymentMethod = "CREDIT",
+            amount = "1000",
+            installments = "10",
+            amountMode = AmountMode.INSTALLMENT,
         ),
         onEvent = {}
     )

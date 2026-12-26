@@ -1,16 +1,22 @@
 package com.vfdeginformatica.mysuperapp.presentation.screen.new_transaction
 
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.vfdeginformatica.mysuperapp.common.Resource
 import com.vfdeginformatica.mysuperapp.Screen
+import com.vfdeginformatica.mysuperapp.common.Resource
+import com.vfdeginformatica.mysuperapp.data.local.datasource.LastTransactionChoice
+import com.vfdeginformatica.mysuperapp.data.local.datasource.LastTransactionChoiceStorage
 import com.vfdeginformatica.mysuperapp.data.remote.dto.CardDto
 import com.vfdeginformatica.mysuperapp.data.remote.dto.CategoryTransactionDto
+import com.vfdeginformatica.mysuperapp.domain.model.CategoryHistoryEntry
+import com.vfdeginformatica.mysuperapp.domain.model.CategorySuggester
 import com.vfdeginformatica.mysuperapp.domain.use_case.financial.card.GetCardsUseCase
+import com.vfdeginformatica.mysuperapp.domain.use_case.financial.transaction.GetCategoryHistoryUseCase
 import com.vfdeginformatica.mysuperapp.domain.use_case.financial.transaction.NewTransactionUseCase
 import com.vfdeginformatica.mysuperapp.domain.use_case.financial.transaction_category.GetTransactionsCategoriesUseCase
 import com.vfdeginformatica.mysuperapp.presentation.common.toTransactionTimestamp
+import com.vfdeginformatica.mysuperapp.presentation.screen.new_transaction.contract.AmountMode
 import com.vfdeginformatica.mysuperapp.presentation.screen.new_transaction.contract.NewTransactionEffect
 import com.vfdeginformatica.mysuperapp.presentation.screen.new_transaction.contract.NewTransactionEvent
 import com.vfdeginformatica.mysuperapp.presentation.screen.new_transaction.contract.NewTransactionUiState
@@ -30,7 +36,9 @@ class NewTransactionViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val getCardsUseCase: GetCardsUseCase,
     private val getTransactionsCategoriesUseCase: GetTransactionsCategoriesUseCase,
-    private val newTransactionUseCase: NewTransactionUseCase
+    private val newTransactionUseCase: NewTransactionUseCase,
+    private val getCategoryHistoryUseCase: GetCategoryHistoryUseCase,
+    private val lastChoiceStorage: LastTransactionChoiceStorage,
 ) : ViewModel() {
 
     private val transactionType = TransactionType.valueOf(
@@ -44,9 +52,23 @@ class NewTransactionViewModel @Inject constructor(
     private val _effect = MutableSharedFlow<NewTransactionEffect>()
     val effect: SharedFlow<NewTransactionEffect> = _effect
 
+    // Lançamentos anteriores usados para sugerir categorias pelo título
+    private var categoryHistory: List<CategoryHistoryEntry> = emptyList()
+
+    // A última escolha só é aplicada uma vez, na primeira carga de cartões
+    private var lastChoiceApplied = false
+
     init {
         loadCards()
         loadCategories()
+        loadCategoryHistory()
+    }
+
+    private fun loadCategoryHistory() {
+        viewModelScope.launch {
+            categoryHistory = runCatching { getCategoryHistoryUseCase() }.getOrDefault(emptyList())
+            updateForm()
+        }
     }
 
     private fun loadCategories() {
@@ -91,6 +113,7 @@ class NewTransactionViewModel @Inject constructor(
                             availableCards = result.data,
                             isLoadingCards = false
                         )
+                        applyLastChoice()
                     }
 
                     is Resource.Error -> {
@@ -116,36 +139,51 @@ class NewTransactionViewModel @Inject constructor(
         }
     }
 
+    /** Abre com o último cartão/método usados, se o cartão ainda existir e nada foi escolhido. */
+    private suspend fun applyLastChoice() {
+        if (lastChoiceApplied) return
+        lastChoiceApplied = true
+
+        val choice = runCatching { lastChoiceStorage.get(transactionType.name) }.getOrNull() ?: return
+        val state = _uiState.value
+        if (state.cardId.isNotBlank() || state.availableCards?.none { it.id == choice.cardId } != false) return
+        selectCard(choice.cardId, preferredMethod = choice.paymentMethod)
+    }
+
+    private fun selectCard(cardId: String, preferredMethod: String? = null) {
+        if (transactionType == TransactionType.INCOME) {
+            // Receita: só o cartão de destino importa, sem método de pagamento
+            updateForm(cardId = cardId, paymentMethod = "", installments = "")
+            return
+        }
+
+        val methods = _uiState.value.availableCards?.find { it.id == cardId }?.paymentMethods ?: emptyList()
+        val method = when {
+            preferredMethod != null && preferredMethod in methods -> preferredMethod
+            methods.size == 1 -> methods.first()
+            methods.contains("DEBIT") -> "DEBIT"
+            methods.isNotEmpty() -> methods.first()
+            else -> ""
+        }
+
+        updateForm(
+            cardId = cardId,
+            paymentMethod = method,
+            installments = if (method == "CREDIT") "1" else "",
+            customInstallments = false,
+            recurring = false
+        )
+    }
+
     fun onEvent(event: NewTransactionEvent) {
         when (event) {
             is NewTransactionEvent.AmountChanged -> updateForm(
                 // Máscara de centavos: só dígitos, sem zeros à esquerda, até 12 dígitos
                 amount = event.amount.filter { it.isDigit() }.trimStart('0').take(12)
             )
-            is NewTransactionEvent.CardIdChanged -> {
-                if (_uiState.value.transactionType == TransactionType.INCOME) {
-                    // Receita: só o cartão de destino importa, sem método de pagamento
-                    updateForm(cardId = event.cardId, paymentMethod = "", installments = "")
-                } else {
-                    val selectedCard = _uiState.value.availableCards?.find { it.id == event.cardId }
-                    val methods = selectedCard?.paymentMethods ?: emptyList()
 
-                    val defaultMethod = when {
-                        methods.size == 1 -> methods.first()
-                        methods.contains("DEBIT") -> "DEBIT"
-                        methods.isNotEmpty() -> methods.first()
-                        else -> ""
-                    }
-
-                    updateForm(
-                        cardId = event.cardId,
-                        paymentMethod = defaultMethod,
-                        installments = if (defaultMethod == "CREDIT") "1" else "",
-                        customInstallments = false,
-                        recurring = false
-                    )
-                }
-            }
+            is NewTransactionEvent.AmountModeChanged -> updateForm(amountMode = event.mode)
+            is NewTransactionEvent.CardIdChanged -> selectCard(event.cardId)
 
             is NewTransactionEvent.CategoryToggled -> {
                 val currentCategories = _uiState.value.selectedCategories
@@ -182,8 +220,17 @@ class NewTransactionViewModel @Inject constructor(
                 )
             }
 
-            is NewTransactionEvent.RecurringChanged -> updateForm(recurring = event.isRecurring)
-            NewTransactionEvent.SaveClicked -> submit()
+            is NewTransactionEvent.RecurringChanged -> {
+                if (_uiState.value.isCredit) {
+                    // Recorrente no crédito não é parcelado
+                    updateForm(recurring = event.isRecurring, installments = "1", customInstallments = false)
+                } else {
+                    updateForm(recurring = event.isRecurring)
+                }
+            }
+
+            NewTransactionEvent.SaveClicked -> submit(keepOpen = false)
+            NewTransactionEvent.SaveAndNewClicked -> submit(keepOpen = true)
             is NewTransactionEvent.TitleChanged -> updateForm(title = event.title)
             is NewTransactionEvent.InstallmentOptionSelected -> updateForm(
                 installments = event.installments.toString(),
@@ -208,6 +255,7 @@ class NewTransactionViewModel @Inject constructor(
 
     private fun updateForm(
         amount: String? = null,
+        amountMode: AmountMode? = null,
         cardId: String? = null,
         selectedCategories: List<CategoryTransactionDto>? = null,
         date: LocalDate? = null,
@@ -225,8 +273,9 @@ class NewTransactionViewModel @Inject constructor(
     ) {
 
         _uiState.update { old ->
-            val new = old.copy(
+            val merged = old.copy(
                 amount = amount ?: old.amount,
+                amountMode = amountMode ?: old.amountMode,
                 cardId = cardId ?: old.cardId,
                 selectedCategories = selectedCategories ?: old.selectedCategories,
                 date = date ?: old.date,
@@ -243,32 +292,43 @@ class NewTransactionViewModel @Inject constructor(
                 isLoadingCategories = isLoadingCategories ?: old.isLoadingCategories
             )
 
-            val isCardRequired = true
+            // "Valor da parcela" só existe no parcelado: fora dele o valor volta a ser o total.
+            // Parcelas em branco (digitando em "Outro") ainda não decidem nada.
+            val leftInstallments = !merged.isCredit || merged.isRecurring || merged.installmentsValue == 1
+            val new = merged.copy(
+                amountMode = if (leftInstallments) AmountMode.TOTAL else merged.amountMode,
+                suggestedCategories = suggestCategories(merged),
+            )
+
             val isPaymentMethodValid =
                 new.transactionType != TransactionType.EXPENSE || new.paymentMethod.isNotBlank()
-            val isInstallmentsValid =
-                if (new.transactionType == TransactionType.EXPENSE && new.paymentMethod == "CREDIT") {
-                    new.isRecurring || new.installmentsValue != null
-                } else {
-                    true
-                }
+            val isInstallmentsValid = !new.isCredit || new.isRecurring || new.installmentsValue != null
 
             new.copy(
                 isSubmitEnabled = new.title.isNotBlank() &&
                         new.amountValue > 0.0 &&
-                        (!isCardRequired || (new.cardId.isNotBlank() && isPaymentMethodValid && isInstallmentsValid))
+                        new.cardId.isNotBlank() && isPaymentMethodValid && isInstallmentsValid
             )
         }
     }
 
-    private fun submit() {
+    private fun suggestCategories(state: NewTransactionUiState): List<CategoryTransactionDto> {
+        val categories = state.categoriesForType
+        val ids = CategorySuggester.suggest(
+            title = state.title,
+            transactionType = state.transactionType.name,
+            history = categoryHistory,
+            validCategoryIds = categories.map { it.id }.toSet(),
+        )
+        return ids.mapNotNull { id -> categories.find { it.id == id } }
+    }
+
+    private fun submit(keepOpen: Boolean) {
         val state = _uiState.value
         if (!state.isSubmitEnabled || state.isLoading) return
 
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-
-            val selectedCard = state.availableCards?.find { it.id == state.cardId }
 
             newTransactionUseCase(
                 title = state.title,
@@ -281,18 +341,11 @@ class NewTransactionViewModel @Inject constructor(
                 category = state.selectedCategories.map { it.id },
                 status = "pending",
                 cardId = state.cardId,
-                installments = if (
-                    state.transactionType == TransactionType.EXPENSE &&
-                    state.paymentMethod == "CREDIT" &&
-                    !state.isRecurring
-                ) state.installmentsValue else null,
-                closingDay = selectedCard?.closingDay ?: 0
+                installments = if (state.isCredit && !state.isRecurring) state.installmentsValue else null,
+                closingDay = state.selectedCard?.closingDay ?: 0
             ).collect { result ->
                 when (result) {
-                    is Resource.Success -> {
-                        _uiState.update { it.copy(isLoading = false) }
-                        _effect.emit(NewTransactionEffect.ShowToast("Transação salva com sucesso!"))
-                    }
+                    is Resource.Success -> onSaved(state, keepOpen)
 
                     is Resource.Error -> {
                         _uiState.update { it.copy(isLoading = false) }
@@ -308,6 +361,41 @@ class NewTransactionViewModel @Inject constructor(
                     }
                 }
             }
+        }
+    }
+
+    private suspend fun onSaved(saved: NewTransactionUiState, keepOpen: Boolean) {
+        runCatching {
+            lastChoiceStorage.save(
+                saved.transactionType.name,
+                LastTransactionChoice(saved.cardId, saved.paymentMethod)
+            )
+        }
+        if (saved.selectedCategories.isNotEmpty()) {
+            // O que acabou de ser lançado já vale como sugestão para o próximo
+            categoryHistory = categoryHistory + CategoryHistoryEntry(
+                title = saved.title,
+                transactionType = saved.transactionType.name,
+                categoryIds = saved.selectedCategories.map { it.id },
+                dateSeconds = Long.MAX_VALUE,
+            )
+        }
+        _uiState.update { it.copy(isLoading = false) }
+
+        if (keepOpen) {
+            // Mantém cartão, método e data; limpa o que muda de um lançamento para outro
+            updateForm(
+                amount = "",
+                title = "",
+                description = "",
+                selectedCategories = emptyList(),
+                installments = if (saved.isCredit) "1" else "",
+                customInstallments = false,
+                recurring = false,
+            )
+            _effect.emit(NewTransactionEffect.ShowToast("Lançamento salvo. Pode lançar o próximo."))
+        } else {
+            _effect.emit(NewTransactionEffect.TransactionSaved)
         }
     }
 }

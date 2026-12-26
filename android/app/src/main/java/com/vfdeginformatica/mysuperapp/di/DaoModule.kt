@@ -7,6 +7,8 @@ import com.vfdeginformatica.mysuperapp.data.remote.datasource.RecipeDao
 import com.vfdeginformatica.mysuperapp.data.remote.datasource.RecipeDaoImpl
 import com.vfdeginformatica.mysuperapp.data.local.datasource.FeatureFlagsLocalStorage
 import com.vfdeginformatica.mysuperapp.data.local.datasource.FeatureFlagsLocalStorageImpl
+import com.vfdeginformatica.mysuperapp.data.local.datasource.LastTransactionChoiceStorage
+import com.vfdeginformatica.mysuperapp.data.local.datasource.LastTransactionChoiceStorageImpl
 import com.vfdeginformatica.mysuperapp.data.remote.datasource.DietDao
 import com.vfdeginformatica.mysuperapp.data.remote.datasource.DietDaoImpl
 import com.vfdeginformatica.mysuperapp.data.remote.datasource.CardDao
@@ -93,6 +95,13 @@ object DaoModule {
     fun provideFeatureFlagsLocalStorage(
         @ApplicationContext context: Context
     ): FeatureFlagsLocalStorage = FeatureFlagsLocalStorageImpl(context)
+
+    @Provides
+    @Singleton
+    fun provideLastTransactionChoiceStorage(
+        @ApplicationContext context: Context
+    ): LastTransactionChoiceStorage =
+        LastTransactionChoiceStorageImpl(context, FirebaseAuth.getInstance())
 
     @Provides
     @Singleton

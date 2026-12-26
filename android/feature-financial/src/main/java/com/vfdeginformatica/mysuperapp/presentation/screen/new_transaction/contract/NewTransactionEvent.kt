@@ -5,6 +5,8 @@ import java.time.LocalDate
 sealed interface NewTransactionEvent {
     data class TitleChanged(val title: String) : NewTransactionEvent
     data class AmountChanged(val amount: String) : NewTransactionEvent
+    /** No parcelado: o valor digitado é o total da compra ou o de cada parcela. */
+    data class AmountModeChanged(val mode: AmountMode) : NewTransactionEvent
     data class DescriptionChanged(val description: String) : NewTransactionEvent
     data class DateChanged(val date: LocalDate) : NewTransactionEvent
     data class DatePickerToggled(val visible: Boolean) : NewTransactionEvent
@@ -13,12 +15,15 @@ sealed interface NewTransactionEvent {
     data class RecurringChanged(val isRecurring: Boolean) : NewTransactionEvent
     data class CardIdChanged(val cardId: String) : NewTransactionEvent
     data class InvoiceMonthChanged(val month: String) : NewTransactionEvent
-    /** Atalho do dropdown (1–12, 18, 24, …): sai do modo manual. */
+    /** Atalho de parcelas (1–12, 18, 24, …): sai do modo manual. */
     data class InstallmentOptionSelected(val installments: Int) : NewTransactionEvent
-    /** "Outro…" no dropdown: abre o campo numérico de parcelas. */
+    /** "Outro": abre o campo numérico de parcelas. */
     data object CustomInstallmentsSelected : NewTransactionEvent
     /** Digitação no campo manual de parcelas. */
     data class InstallmentsChanged(val installments: String) : NewTransactionEvent
     data object ReloadCards : NewTransactionEvent
+    /** Salva e fecha a tela. */
     data object SaveClicked : NewTransactionEvent
+    /** Salva e mantém a tela aberta com cartão, método e data para o próximo lançamento. */
+    data object SaveAndNewClicked : NewTransactionEvent
 }

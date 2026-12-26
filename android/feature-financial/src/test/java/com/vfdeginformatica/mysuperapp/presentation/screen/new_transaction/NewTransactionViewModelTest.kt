@@ -3,18 +3,25 @@ package com.vfdeginformatica.mysuperapp.presentation.screen.new_transaction
 import androidx.lifecycle.SavedStateHandle
 import com.vfdeginformatica.mysuperapp.Screen
 import com.vfdeginformatica.mysuperapp.common.Resource
+import com.vfdeginformatica.mysuperapp.data.local.datasource.LastTransactionChoice
+import com.vfdeginformatica.mysuperapp.data.local.datasource.LastTransactionChoiceStorage
 import com.vfdeginformatica.mysuperapp.data.remote.dto.CardDto
+import com.vfdeginformatica.mysuperapp.data.remote.dto.TransactionDto
 import com.vfdeginformatica.mysuperapp.data.remote.dto.CategoryTransactionDto
 import com.vfdeginformatica.mysuperapp.domain.repository.CardRepository
 import com.vfdeginformatica.mysuperapp.domain.repository.CategoryTransactionRepository
 import com.vfdeginformatica.mysuperapp.domain.repository.FakeTransactionRepository
 import com.vfdeginformatica.mysuperapp.domain.use_case.financial.card.GetCardsUseCase
+import com.vfdeginformatica.mysuperapp.domain.use_case.financial.transaction.GetCategoryHistoryUseCase
 import com.vfdeginformatica.mysuperapp.domain.use_case.financial.transaction.NewTransactionUseCase
 import com.vfdeginformatica.mysuperapp.domain.use_case.financial.transaction_category.GetTransactionsCategoriesUseCase
+import com.vfdeginformatica.mysuperapp.presentation.screen.new_transaction.contract.AmountMode
+import com.vfdeginformatica.mysuperapp.presentation.screen.new_transaction.contract.NewTransactionEffect
 import com.vfdeginformatica.mysuperapp.presentation.screen.new_transaction.contract.NewTransactionEvent
 import com.vfdeginformatica.mysuperapp.presentation.screen.new_transaction.contract.TransactionType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -54,7 +61,19 @@ class NewTransactionViewModelTest {
         override suspend fun deleteCategory(id: String): Resource<Unit> = Resource.Success(Unit)
     }
 
-    private fun build(type: TransactionType, repository: FakeTransactionRepository) =
+    private class Choices(initial: Map<String, LastTransactionChoice> = emptyMap()) : LastTransactionChoiceStorage {
+        val saved = initial.toMutableMap()
+        override suspend fun get(transactionType: String) = saved[transactionType]
+        override suspend fun save(transactionType: String, choice: LastTransactionChoice) {
+            saved[transactionType] = choice
+        }
+    }
+
+    private fun build(
+        type: TransactionType,
+        repository: FakeTransactionRepository,
+        choices: LastTransactionChoiceStorage = Choices(),
+    ) =
         NewTransactionViewModel(
             savedStateHandle = SavedStateHandle(
                 mapOf(Screen.NewTransactionScreen.TRANSACTION_TYPE to type.name),
@@ -62,6 +81,8 @@ class NewTransactionViewModelTest {
             getCardsUseCase = GetCardsUseCase(Cards()),
             getTransactionsCategoriesUseCase = GetTransactionsCategoriesUseCase(Categories()),
             newTransactionUseCase = NewTransactionUseCase(repository),
+            getCategoryHistoryUseCase = GetCategoryHistoryUseCase(repository),
+            lastChoiceStorage = choices,
         )
 
     @Before fun setUp() { Dispatchers.setMain(StandardTestDispatcher()) }
@@ -163,5 +184,216 @@ class NewTransactionViewModelTest {
         vm.onEvent(NewTransactionEvent.CardIdChanged("card"))
         assertFalse(vm.uiState.value.isCustomInstallments)
         assertTrue(vm.uiState.value.isSubmitEnabled)
+    }
+
+    @Test
+    fun `amount typed as installment saves N equal installments of that amount`() = runTest {
+        val repository = FakeTransactionRepository()
+        val vm = creditExpense(repository)
+        advanceUntilIdle()
+
+        vm.onEvent(NewTransactionEvent.AmountChanged("3333"))
+        vm.onEvent(NewTransactionEvent.InstallmentOptionSelected(3))
+        vm.onEvent(NewTransactionEvent.AmountModeChanged(AmountMode.INSTALLMENT))
+        vm.onEvent(NewTransactionEvent.SaveClicked)
+        advanceUntilIdle()
+
+        assertEquals(listOf(33.33, 33.33, 33.33), repository.added.map { it.amount })
+        assertEquals(listOf(1, 2, 3), repository.added.map { it.installmentNumber })
+    }
+
+    @Test
+    fun `amount typed as total keeps the sum and puts the remainder in the last installment`() = runTest {
+        val repository = FakeTransactionRepository()
+        val vm = creditExpense(repository)
+        advanceUntilIdle()
+
+        vm.onEvent(NewTransactionEvent.AmountChanged("10000"))
+        vm.onEvent(NewTransactionEvent.InstallmentOptionSelected(3))
+        vm.onEvent(NewTransactionEvent.SaveClicked)
+        advanceUntilIdle()
+
+        assertEquals(listOf(33.33, 33.33, 33.34), repository.added.map { it.amount })
+    }
+
+    @Test
+    fun `installment mode goes back to total when the purchase stops being in installments`() = runTest {
+        val vm = creditExpense(FakeTransactionRepository())
+        advanceUntilIdle()
+        fun chooseInstallmentMode() {
+            vm.onEvent(NewTransactionEvent.InstallmentOptionSelected(10))
+            vm.onEvent(NewTransactionEvent.AmountModeChanged(AmountMode.INSTALLMENT))
+            assertEquals(AmountMode.INSTALLMENT, vm.uiState.value.amountMode)
+        }
+
+        chooseInstallmentMode()
+        vm.onEvent(NewTransactionEvent.InstallmentOptionSelected(1))
+        assertEquals(AmountMode.TOTAL, vm.uiState.value.amountMode)
+
+        chooseInstallmentMode()
+        vm.onEvent(NewTransactionEvent.RecurringChanged(true))
+        assertEquals(AmountMode.TOTAL, vm.uiState.value.amountMode)
+        assertEquals("1", vm.uiState.value.installments)
+        vm.onEvent(NewTransactionEvent.RecurringChanged(false))
+
+        chooseInstallmentMode()
+        vm.onEvent(NewTransactionEvent.PaymentMethodChanged("DEBIT"))
+        assertEquals(AmountMode.TOTAL, vm.uiState.value.amountMode)
+
+        // Digitar em "Outro" não desfaz a escolha enquanto o campo está vazio
+        vm.onEvent(NewTransactionEvent.PaymentMethodChanged("CREDIT"))
+        chooseInstallmentMode()
+        vm.onEvent(NewTransactionEvent.CustomInstallmentsSelected)
+        vm.onEvent(NewTransactionEvent.InstallmentsChanged("15"))
+        assertEquals(AmountMode.INSTALLMENT, vm.uiState.value.amountMode)
+    }
+
+    @Test
+    fun `opens with the last card and method used and stores them after saving`() = runTest {
+        val choices = Choices(mapOf("EXPENSE" to LastTransactionChoice("card", "CREDIT")))
+        val repository = FakeTransactionRepository()
+        val vm = build(TransactionType.EXPENSE, repository, choices)
+        advanceUntilIdle()
+
+        assertEquals("card", vm.uiState.value.cardId)
+        assertEquals("CREDIT", vm.uiState.value.paymentMethod)
+        assertEquals("1", vm.uiState.value.installments)
+
+        vm.onEvent(NewTransactionEvent.PaymentMethodChanged("DEBIT"))
+        vm.onEvent(NewTransactionEvent.TitleChanged("Padaria"))
+        vm.onEvent(NewTransactionEvent.AmountChanged("900"))
+        vm.onEvent(NewTransactionEvent.SaveClicked)
+        advanceUntilIdle()
+
+        assertEquals(LastTransactionChoice("card", "DEBIT"), choices.saved["EXPENSE"])
+        assertNull(choices.saved["INCOME"])
+    }
+
+    @Test
+    fun `a remembered card that no longer exists or a method it lost is not applied`() = runTest {
+        val gone = build(
+            TransactionType.EXPENSE, FakeTransactionRepository(),
+            Choices(mapOf("EXPENSE" to LastTransactionChoice("removed", "CREDIT")))
+        )
+        val lostMethod = build(
+            TransactionType.EXPENSE, FakeTransactionRepository(),
+            Choices(mapOf("EXPENSE" to LastTransactionChoice("card", "PIX")))
+        )
+        advanceUntilIdle()
+
+        assertEquals("", gone.uiState.value.cardId)
+        assertEquals("card", lostMethod.uiState.value.cardId)
+        assertEquals("DEBIT", lostMethod.uiState.value.paymentMethod)
+    }
+
+    @Test
+    fun `the remembered choice never replaces a card picked while loading`() = runTest {
+        val vm = build(
+            TransactionType.INCOME, FakeTransactionRepository(),
+            Choices(mapOf("INCOME" to LastTransactionChoice("card", "")))
+        )
+        vm.onEvent(NewTransactionEvent.CardIdChanged("other"))
+        advanceUntilIdle()
+
+        assertEquals("other", vm.uiState.value.cardId)
+    }
+
+    @Test
+    fun `save closes the screen and save and new keeps card, method and date`() = runTest {
+        val repository = FakeTransactionRepository()
+        val vm = creditExpense(repository)
+        advanceUntilIdle()
+        val effects = mutableListOf<NewTransactionEffect>()
+        val job = launch { vm.effect.collect { effects += it } }
+        val date = java.time.LocalDate.of(2026, 11, 3)
+        vm.onEvent(NewTransactionEvent.DateChanged(date))
+        vm.onEvent(NewTransactionEvent.InstallmentOptionSelected(4))
+        vm.onEvent(NewTransactionEvent.AmountModeChanged(AmountMode.INSTALLMENT))
+        vm.onEvent(NewTransactionEvent.CategoryToggled("expense"))
+        vm.onEvent(NewTransactionEvent.DescriptionChanged("nota"))
+
+        vm.onEvent(NewTransactionEvent.SaveAndNewClicked)
+        advanceUntilIdle()
+
+        val state = vm.uiState.value
+        assertEquals(4, repository.added.size)
+        assertEquals(listOf("card", "CREDIT", date), listOf(state.cardId, state.paymentMethod, state.date))
+        assertEquals(listOf("", "", "", "1"), listOf(state.title, state.amount, state.description, state.installments))
+        assertTrue(state.selectedCategories.isEmpty())
+        assertEquals(AmountMode.TOTAL, state.amountMode)
+        assertFalse(state.isSubmitEnabled)
+        assertFalse(state.isLoading)
+        assertTrue(effects.none { it is NewTransactionEffect.TransactionSaved })
+
+        vm.onEvent(NewTransactionEvent.TitleChanged("Outro"))
+        vm.onEvent(NewTransactionEvent.AmountChanged("500"))
+        vm.onEvent(NewTransactionEvent.SaveClicked)
+        advanceUntilIdle()
+
+        assertEquals(5, repository.added.size)
+        assertEquals(NewTransactionEffect.TransactionSaved, effects.last())
+        job.cancel()
+    }
+
+    @Test
+    fun `a failed save keeps the form and does not close or remember`() = runTest {
+        val repository = FakeTransactionRepository().apply { writeResult = Resource.Error("falhou") }
+        val choices = Choices()
+        val vm = build(TransactionType.EXPENSE, repository, choices)
+        advanceUntilIdle()
+        val effects = mutableListOf<NewTransactionEffect>()
+        val job = launch { vm.effect.collect { effects += it } }
+        vm.onEvent(NewTransactionEvent.CardIdChanged("card"))
+        vm.onEvent(NewTransactionEvent.TitleChanged("TV"))
+        vm.onEvent(NewTransactionEvent.AmountChanged("1000"))
+
+        vm.onEvent(NewTransactionEvent.SaveAndNewClicked)
+        advanceUntilIdle()
+
+        assertEquals("TV", vm.uiState.value.title)
+        assertFalse(vm.uiState.value.isLoading)
+        assertTrue(choices.saved.isEmpty())
+        assertEquals(listOf<NewTransactionEffect>(NewTransactionEffect.ShowToast("falhou")), effects)
+        job.cancel()
+    }
+
+    @Test
+    fun `title suggests the category of a previous entry and it is only applied on tap`() = runTest {
+        val repository = FakeTransactionRepository().apply {
+            monthTransactions = listOf(
+                TransactionDto(title = "Pão de Açúcar", transactionType = "EXPENSE", category = listOf("expense")),
+                TransactionDto(title = "Freela", transactionType = "INCOME", category = listOf("income")),
+            )
+        }
+        val vm = build(TransactionType.EXPENSE, repository)
+        advanceUntilIdle()
+
+        vm.onEvent(NewTransactionEvent.TitleChanged("pao de acucar"))
+        assertEquals(listOf("expense"), vm.uiState.value.pendingSuggestions.map { it.id })
+        assertTrue(vm.uiState.value.selectedCategories.isEmpty())
+
+        vm.onEvent(NewTransactionEvent.CategoryToggled("expense"))
+        assertTrue(vm.uiState.value.pendingSuggestions.isEmpty())
+        assertEquals(listOf("expense"), vm.uiState.value.selectedCategories.map { it.id })
+
+        vm.onEvent(NewTransactionEvent.TitleChanged("freela"))
+        assertTrue(vm.uiState.value.suggestedCategories.isEmpty())
+    }
+
+    @Test
+    fun `an entry just saved is suggested for the next one`() = runTest {
+        val repository = FakeTransactionRepository()
+        val vm = build(TransactionType.EXPENSE, repository)
+        advanceUntilIdle()
+        vm.onEvent(NewTransactionEvent.CardIdChanged("card"))
+        vm.onEvent(NewTransactionEvent.TitleChanged("Farmácia"))
+        vm.onEvent(NewTransactionEvent.AmountChanged("2500"))
+        vm.onEvent(NewTransactionEvent.CategoryToggled("expense"))
+        vm.onEvent(NewTransactionEvent.SaveAndNewClicked)
+        advanceUntilIdle()
+
+        vm.onEvent(NewTransactionEvent.TitleChanged("farm"))
+
+        assertEquals(listOf("expense"), vm.uiState.value.pendingSuggestions.map { it.id })
     }
 }

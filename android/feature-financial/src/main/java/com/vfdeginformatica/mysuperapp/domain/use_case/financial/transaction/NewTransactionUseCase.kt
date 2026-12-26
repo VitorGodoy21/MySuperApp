@@ -7,8 +7,6 @@ import com.vfdeginformatica.mysuperapp.domain.model.RecurrenceRules
 import com.vfdeginformatica.mysuperapp.domain.repository.TransactionRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
-import java.math.BigDecimal
-import java.math.RoundingMode
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
@@ -73,13 +71,13 @@ class NewTransactionUseCase @Inject constructor(
         val result = if (isCredit && !isRecurring && totalInstallments > 1 && baseInvoiceMonth != null) {
             // Parcelamento: N documentos (amount/N), um por fatura, ligados pelo mesmo grupo
             val groupId = UUID.randomUUID().toString()
-            val installmentAmount = BigDecimal(amount)
-                .divide(BigDecimal(totalInstallments), 2, RoundingMode.DOWN)
-                .toDouble()
-            val lastInstallmentAmount = BigDecimal(amount)
-                .subtract(BigDecimal(installmentAmount).multiply(BigDecimal(totalInstallments - 1)))
-                .setScale(2, RoundingMode.HALF_UP)
-                .toDouble()
+            // Divisão em centavos inteiros: o resto vai para a última parcela. Em ponto
+            // flutuante, 3x de R$ 33,33 (total 99,99) viraria 33,32 + 33,32 + 33,35.
+            val totalCents = Math.round(amount * 100)
+            val installmentCents = totalCents / totalInstallments
+            val installmentAmount = installmentCents / 100.0
+            val lastInstallmentAmount =
+                (totalCents - installmentCents * (totalInstallments - 1)) / 100.0
 
             val docs = (1..totalInstallments).map { number ->
                 baseDto.copy(
@@ -110,9 +108,13 @@ class NewTransactionUseCase @Inject constructor(
          * Fatura de destino de uma compra no crédito: compras no dia de fechamento
          * ou depois dele entram na fatura do mês seguinte.
          */
-        fun computeInvoiceMonth(date: Timestamp, closingDay: Int): YearMonth {
-            val localDate: LocalDate = date.toDate().toInstant()
-                .atZone(ZoneId.systemDefault()).toLocalDate()
+        fun computeInvoiceMonth(date: Timestamp, closingDay: Int): YearMonth =
+            computeInvoiceMonth(
+                date.toDate().toInstant().atZone(ZoneId.systemDefault()).toLocalDate(),
+                closingDay
+            )
+
+        fun computeInvoiceMonth(localDate: LocalDate, closingDay: Int): YearMonth {
             val month = YearMonth.from(localDate)
             return if (closingDay in 1..31 && localDate.dayOfMonth >= closingDay) {
                 month.plusMonths(1)
