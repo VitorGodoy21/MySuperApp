@@ -5,11 +5,17 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -24,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.vfdeginformatica.mysuperapp.domain.model.FinancialTotals
 import com.vfdeginformatica.mysuperapp.domain.model.RecurrenceEditScope
 import com.vfdeginformatica.mysuperapp.domain.model.Transaction
 import com.vfdeginformatica.mysuperapp.domain.model.TransactionCategory
@@ -43,7 +50,9 @@ fun EditTransactionDialog(
     isSaving: Boolean,
     onDismiss: () -> Unit,
     onConfirm: (title: String, amount: Double, categoryIds: List<String>) -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    // Fixa o título e as categorias exibidos (com o cartão e o método da transação) como gasto comum
+    onMakeCommon: ((title: String, categoryIds: List<String>) -> Unit)? = null,
 ) {
     var title by remember(transaction.id) { mutableStateOf(transaction.title) }
     // Valor em centavos (apenas dígitos), exibido pela máscara de moeda
@@ -135,6 +144,27 @@ fun EditTransactionDialog(
                             text = "As categorias serão aplicadas a todas as parcelas.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                // Atalho só faz sentido para compras avulsas: recorrentes e pagamentos de fatura ficam de fora
+                if (onMakeCommon != null && !transaction.isRecurring &&
+                    transaction.paymentMethod != FinancialTotals.INVOICE_PAYMENT
+                ) {
+                    TextButton(
+                        enabled = !isSaving && title.isNotBlank(),
+                        onClick = {
+                            onMakeCommon(
+                                title.trim(),
+                                categoriesForType.map { it.id }.filter { it in selectedCategoryIds }
+                            )
+                        }
+                    ) {
+                        Icon(Icons.Default.PushPin, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            if (transaction.type == TransactionType.INCOME) "Tornar receita comum"
+                            else "Tornar gasto comum"
                         )
                     }
                 }

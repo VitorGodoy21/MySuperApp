@@ -141,7 +141,10 @@ fun FinancialScreen(
             onConfirm = { title, amount, categoryIds ->
                 onEvent(FinancialEvent.OnEditConfirm(title, amount, categoryIds))
             },
-            onDelete = { onEvent(FinancialEvent.OnDeleteTransaction) }
+            onDelete = { onEvent(FinancialEvent.OnDeleteTransaction) },
+            onMakeCommon = { title, categoryIds ->
+                onEvent(FinancialEvent.OnMakeCommon(title, categoryIds))
+            }
         )
         uiState.pendingRecurringAction?.let { action ->
             RecurrenceScopeDialog(

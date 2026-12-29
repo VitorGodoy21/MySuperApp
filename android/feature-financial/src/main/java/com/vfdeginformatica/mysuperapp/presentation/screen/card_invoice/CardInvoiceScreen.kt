@@ -113,7 +113,10 @@ fun CardInvoiceScreen(
             onConfirm = { title, amount, categoryIds ->
                 onEvent(CardInvoiceEvent.OnEditConfirm(title, amount, categoryIds))
             },
-            onDelete = { onEvent(CardInvoiceEvent.OnDeleteTransaction) }
+            onDelete = { onEvent(CardInvoiceEvent.OnDeleteTransaction) },
+            onMakeCommon = { title, categoryIds ->
+                onEvent(CardInvoiceEvent.OnMakeCommon(title, categoryIds))
+            }
         )
         uiState.pendingRecurringAction?.let { action ->
             RecurrenceScopeDialog(

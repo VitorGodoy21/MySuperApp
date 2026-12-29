@@ -50,6 +50,8 @@ sealed interface FinancialEvent {
         val categoryIds: List<String>
     ) : FinancialEvent
     data object OnDeleteTransaction : FinancialEvent
+    /** Fixa a transação em edição como gasto comum, com o título e as categorias do diálogo. */
+    data class OnMakeCommon(val title: String, val categoryIds: List<String>) : FinancialEvent
 
     // Recorrentes: escolha do escopo ("só este mês" / "este e próximos")
     data class OnRecurringScopeConfirm(val scope: RecurrenceEditScope) : FinancialEvent

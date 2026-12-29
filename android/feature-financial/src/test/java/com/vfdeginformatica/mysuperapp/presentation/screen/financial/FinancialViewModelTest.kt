@@ -8,6 +8,8 @@ import com.vfdeginformatica.mysuperapp.data.remote.dto.TransactionDto
 import com.vfdeginformatica.mysuperapp.domain.repository.CardRepository
 import com.vfdeginformatica.mysuperapp.domain.repository.CategoryTransactionRepository
 import com.vfdeginformatica.mysuperapp.domain.repository.FakeTransactionRepository
+import com.vfdeginformatica.mysuperapp.domain.repository.FakeTransactionTemplateRepository
+import com.vfdeginformatica.mysuperapp.domain.use_case.financial.transaction.SaveTransactionTemplateUseCase
 import com.vfdeginformatica.mysuperapp.domain.use_case.financial.card.GetCardsUseCase
 import com.vfdeginformatica.mysuperapp.domain.use_case.financial.invoice.GetPaidInvoicesUseCase
 import com.vfdeginformatica.mysuperapp.domain.use_case.financial.invoice.PayInvoiceUseCase
@@ -102,7 +104,8 @@ class FinancialViewModelTest {
         updateTransactionUseCase = UpdateTransactionUseCase(repo),
         deleteTransactionUseCase = DeleteTransactionUseCase(repo),
         updateRecurringOccurrenceUseCase = UpdateRecurringOccurrenceUseCase(repo),
-        deleteRecurringOccurrenceUseCase = DeleteRecurringOccurrenceUseCase(repo)
+        deleteRecurringOccurrenceUseCase = DeleteRecurringOccurrenceUseCase(repo),
+            saveTransactionTemplateUseCase = SaveTransactionTemplateUseCase(FakeTransactionTemplateRepository())
     )
 
     @Before

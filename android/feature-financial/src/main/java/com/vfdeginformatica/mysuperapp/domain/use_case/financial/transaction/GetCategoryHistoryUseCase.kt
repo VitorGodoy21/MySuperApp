@@ -4,12 +4,13 @@ import com.google.firebase.Timestamp
 import com.vfdeginformatica.mysuperapp.common.Resource
 import com.vfdeginformatica.mysuperapp.data.remote.dto.TransactionDto
 import com.vfdeginformatica.mysuperapp.domain.model.CategoryHistoryEntry
+import com.vfdeginformatica.mysuperapp.domain.model.FinancialTotals
 import com.vfdeginformatica.mysuperapp.domain.repository.TransactionRepository
 import javax.inject.Inject
 
 /**
- * Lançamentos recentes (últimos [HISTORY_DAYS] dias, mais os recorrentes) que têm categoria,
- * para sugerir categorias no novo lançamento. Falha de leitura vira lista vazia: a sugestão é
+ * Lançamentos recentes com título (últimos [HISTORY_DAYS] dias, mais os recorrentes),
+ * para sugerir categorias e gastos comuns no novo lançamento. Falha de leitura vira lista vazia: a sugestão é
  * um atalho e não pode impedir o lançamento.
  */
 class GetCategoryHistoryUseCase @Inject constructor(
@@ -26,14 +27,17 @@ class GetCategoryHistoryUseCase @Inject constructor(
     }
 
     private fun TransactionDto.toEntry(): CategoryHistoryEntry? {
-        val categories = category.orEmpty()
         val name = title.orEmpty()
-        if (categories.isEmpty() || name.isBlank()) return null
+        if (name.isBlank()) return null
         return CategoryHistoryEntry(
             title = name,
             transactionType = transactionType ?: "EXPENSE",
-            categoryIds = categories,
+            categoryIds = category.orEmpty(),
             dateSeconds = transactionDate?.seconds ?: 0L,
+            cardId = cardId.orEmpty(),
+            paymentMethod = paymentMethod,
+            isOneOff = !isRecurring && installmentGroupId == null && (installments ?: 1) <= 1 &&
+                paymentMethod != FinancialTotals.INVOICE_PAYMENT,
         )
     }
 

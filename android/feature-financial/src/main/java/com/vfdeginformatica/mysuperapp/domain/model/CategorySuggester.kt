@@ -2,13 +2,17 @@ package com.vfdeginformatica.mysuperapp.domain.model
 
 import java.text.Normalizer
 
-/** Lançamento anterior usado para sugerir categorias pelo título. */
+/** Lançamento anterior usado para sugerir categorias pelo título e gastos comuns. */
 data class CategoryHistoryEntry(
     val title: String,
     val transactionType: String,
     val categoryIds: List<String>,
     /** Segundos desde a época; lançamentos sem data ficam por último. */
     val dateSeconds: Long,
+    val cardId: String = "",
+    val paymentMethod: String = "",
+    /** Compra avulsa: sem recorrência, sem parcelas e não é pagamento de fatura. */
+    val isOneOff: Boolean = false,
 )
 
 /**

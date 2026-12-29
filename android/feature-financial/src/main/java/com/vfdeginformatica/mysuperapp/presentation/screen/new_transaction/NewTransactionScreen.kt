@@ -1,5 +1,6 @@
 package com.vfdeginformatica.mysuperapp.presentation.screen.new_transaction
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,14 +18,20 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -34,9 +41,13 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -46,6 +57,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.vfdeginformatica.mysuperapp.data.remote.dto.CardDto
+import com.vfdeginformatica.mysuperapp.domain.model.TransactionTemplate
 import com.vfdeginformatica.mysuperapp.presentation.common.CurrencyVisualTransformation
 import com.vfdeginformatica.mysuperapp.presentation.common.DateField
 import com.vfdeginformatica.mysuperapp.presentation.common.FinancialDatePickerDialog
@@ -90,6 +102,8 @@ fun NewTransactionScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
+            QuickEntrySection(uiState, onEvent)
+
             CardSection(uiState, onEvent, onNewCard)
 
             if (isExpense && uiState.cardId.isNotBlank()) {
@@ -128,6 +142,31 @@ fun NewTransactionScreen(
                 modifier = Modifier.fillMaxWidth(),
                 minLines = 2
             )
+
+            if (uiState.canSaveAsCommon) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onEvent(NewTransactionEvent.SaveAsCommonChanged(!uiState.saveAsCommon)) },
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Checkbox(
+                        checked = uiState.saveAsCommon,
+                        onCheckedChange = { onEvent(NewTransactionEvent.SaveAsCommonChanged(it)) }
+                    )
+                    Column {
+                        Text(
+                            text = "Salvar como ${commonLabel(uiState.transactionType)} comum",
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                        Text(
+                            text = "Vira um atalho no topo desta tela com título, categorias, cartão e método.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
         }
 
         Surface(tonalElevation = 3.dp) {
@@ -154,6 +193,83 @@ fun NewTransactionScreen(
                 }
             }
         }
+    }
+}
+
+private fun commonLabel(type: TransactionType): String =
+    if (type == TransactionType.INCOME) "receita" else "gasto"
+
+/**
+ * Gastos comuns: atalhos que preenchem título, categorias, cartão e método. Os fixados pelo
+ * usuário vêm primeiro (com o alfinete e o X para remover); os demais são sugeridos pelo histórico.
+ */
+@Composable
+private fun QuickEntrySection(
+    uiState: NewTransactionUiState,
+    onEvent: (NewTransactionEvent) -> Unit,
+) {
+    if (uiState.quickEntries.isEmpty()) return
+    var removing by remember { mutableStateOf<TransactionTemplate?>(null) }
+
+    removing?.let { template ->
+        AlertDialog(
+            onDismissRequest = { removing = null },
+            title = { Text("Remover atalho") },
+            text = { Text("“${template.title}” deixa de aparecer como ${commonLabel(template.type)} comum. Os lançamentos já feitos não mudam.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    onEvent(NewTransactionEvent.TemplateRemoved(template.id))
+                    removing = null
+                }) { Text("Remover") }
+            },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text("Cancelar") } }
+        )
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        SectionLabel(if (uiState.transactionType == TransactionType.INCOME) "Receitas comuns" else "Gastos comuns")
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            uiState.quickEntries.forEach { template ->
+                if (template.isPinned) {
+                    InputChip(
+                        selected = false,
+                        onClick = { onEvent(NewTransactionEvent.QuickEntrySelected(template)) },
+                        label = { Text(template.title) },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Default.PushPin,
+                                contentDescription = "Fixado",
+                                modifier = Modifier.size(InputChipDefaults.IconSize)
+                            )
+                        },
+                        trailingIcon = {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = "Remover ${template.title}",
+                                modifier = Modifier
+                                    .size(InputChipDefaults.IconSize)
+                                    .clickable { removing = template }
+                            )
+                        }
+                    )
+                } else {
+                    AssistChip(
+                        onClick = { onEvent(NewTransactionEvent.QuickEntrySelected(template)) },
+                        label = { Text(template.title) }
+                    )
+                }
+            }
+        }
+        Text(
+            text = "Toque para preencher título, categorias, cartão e método. Depois é só informar o valor.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 

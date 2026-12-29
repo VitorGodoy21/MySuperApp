@@ -10,9 +10,14 @@ import com.vfdeginformatica.mysuperapp.data.remote.dto.TransactionDto
 import com.vfdeginformatica.mysuperapp.data.remote.dto.CategoryTransactionDto
 import com.vfdeginformatica.mysuperapp.domain.repository.CardRepository
 import com.vfdeginformatica.mysuperapp.domain.repository.CategoryTransactionRepository
+import com.vfdeginformatica.mysuperapp.domain.model.TransactionTemplate
 import com.vfdeginformatica.mysuperapp.domain.repository.FakeTransactionRepository
+import com.vfdeginformatica.mysuperapp.domain.repository.FakeTransactionTemplateRepository
 import com.vfdeginformatica.mysuperapp.domain.use_case.financial.card.GetCardsUseCase
+import com.vfdeginformatica.mysuperapp.domain.use_case.financial.transaction.DeleteTransactionTemplateUseCase
 import com.vfdeginformatica.mysuperapp.domain.use_case.financial.transaction.GetCategoryHistoryUseCase
+import com.vfdeginformatica.mysuperapp.domain.use_case.financial.transaction.GetTransactionTemplatesUseCase
+import com.vfdeginformatica.mysuperapp.domain.use_case.financial.transaction.SaveTransactionTemplateUseCase
 import com.vfdeginformatica.mysuperapp.domain.use_case.financial.transaction.NewTransactionUseCase
 import com.vfdeginformatica.mysuperapp.domain.use_case.financial.transaction_category.GetTransactionsCategoriesUseCase
 import com.vfdeginformatica.mysuperapp.presentation.screen.new_transaction.contract.AmountMode
@@ -73,6 +78,7 @@ class NewTransactionViewModelTest {
         type: TransactionType,
         repository: FakeTransactionRepository,
         choices: LastTransactionChoiceStorage = Choices(),
+        templates: FakeTransactionTemplateRepository = FakeTransactionTemplateRepository(),
     ) =
         NewTransactionViewModel(
             savedStateHandle = SavedStateHandle(
@@ -83,6 +89,9 @@ class NewTransactionViewModelTest {
             newTransactionUseCase = NewTransactionUseCase(repository),
             getCategoryHistoryUseCase = GetCategoryHistoryUseCase(repository),
             lastChoiceStorage = choices,
+            getTransactionTemplatesUseCase = GetTransactionTemplatesUseCase(templates),
+            saveTransactionTemplateUseCase = SaveTransactionTemplateUseCase(templates),
+            deleteTransactionTemplateUseCase = DeleteTransactionTemplateUseCase(templates),
         )
 
     @Before fun setUp() { Dispatchers.setMain(StandardTestDispatcher()) }
@@ -378,6 +387,170 @@ class NewTransactionViewModelTest {
 
         vm.onEvent(NewTransactionEvent.TitleChanged("freela"))
         assertTrue(vm.uiState.value.suggestedCategories.isEmpty())
+    }
+
+    private val pinnedMarket = TransactionTemplate(
+        id = "t0", title = "Mercado", type = TransactionType.EXPENSE,
+        categoryIds = listOf("expense", "deleted"), cardId = "card", paymentMethod = "CREDIT",
+    )
+
+    @Test
+    fun `common expenses list pinned first then repeated one-off purchases from history`() = runTest {
+        val repository = FakeTransactionRepository().apply {
+            monthTransactions = listOf(
+                TransactionDto(title = "Uber", transactionType = "EXPENSE", paymentMethod = "DEBIT", cardId = "card"),
+                TransactionDto(title = "uber", transactionType = "EXPENSE", paymentMethod = "DEBIT", cardId = "card"),
+                TransactionDto(title = "Mercado", transactionType = "EXPENSE"),
+                TransactionDto(title = "Mercado", transactionType = "EXPENSE"),
+                TransactionDto(title = "TV", transactionType = "EXPENSE", installmentGroupId = "g", installments = 10),
+                TransactionDto(title = "TV", transactionType = "EXPENSE", installmentGroupId = "g", installments = 10),
+            )
+        }
+        val vm = build(TransactionType.EXPENSE, repository, templates = FakeTransactionTemplateRepository(listOf(pinnedMarket)))
+        advanceUntilIdle()
+
+        assertEquals(listOf("Mercado" to true, "Uber" to false), vm.uiState.value.quickEntries.map { it.title.replaceFirstChar(Char::uppercase) to it.isPinned })
+    }
+
+    @Test
+    fun `selecting a common expense fills title, categories, card and method and stays editable`() = runTest {
+        val vm = build(TransactionType.EXPENSE, FakeTransactionRepository(), templates = FakeTransactionTemplateRepository(listOf(pinnedMarket)))
+        advanceUntilIdle()
+        vm.onEvent(NewTransactionEvent.AmountChanged("4500"))
+
+        vm.onEvent(NewTransactionEvent.QuickEntrySelected(pinnedMarket))
+
+        val state = vm.uiState.value
+        assertEquals("Mercado", state.title)
+        assertEquals(listOf("expense"), state.selectedCategories.map { it.id })
+        assertEquals(listOf("card", "CREDIT", "1"), listOf(state.cardId, state.paymentMethod, state.installments))
+        assertEquals("4500", state.amount)
+        assertTrue(state.isSubmitEnabled)
+
+        vm.onEvent(NewTransactionEvent.TitleChanged("Mercado do mês"))
+        vm.onEvent(NewTransactionEvent.PaymentMethodChanged("DEBIT"))
+        vm.onEvent(NewTransactionEvent.CategoryToggled("expense"))
+        assertEquals(listOf("Mercado do mês", "DEBIT"), listOf(vm.uiState.value.title, vm.uiState.value.paymentMethod))
+        assertTrue(vm.uiState.value.selectedCategories.isEmpty())
+    }
+
+    @Test
+    fun `a common expense whose card was removed keeps the card already chosen`() = runTest {
+        val vm = build(TransactionType.EXPENSE, FakeTransactionRepository())
+        advanceUntilIdle()
+        vm.onEvent(NewTransactionEvent.CardIdChanged("card"))
+
+        vm.onEvent(NewTransactionEvent.QuickEntrySelected(pinnedMarket.copy(cardId = "removed", paymentMethod = "CREDIT")))
+
+        assertEquals(listOf("Mercado", "card", "DEBIT"), vm.uiState.value.let { listOf(it.title, it.cardId, it.paymentMethod) })
+    }
+
+    @Test
+    fun `saving with the option checked pins the entry once and the option is offered only when it makes sense`() = runTest {
+        val templates = FakeTransactionTemplateRepository()
+        val vm = build(TransactionType.EXPENSE, FakeTransactionRepository(), templates = templates)
+        advanceUntilIdle()
+        assertFalse(vm.uiState.value.canSaveAsCommon)
+        vm.onEvent(NewTransactionEvent.CardIdChanged("card"))
+        vm.onEvent(NewTransactionEvent.TitleChanged("Rolê"))
+        vm.onEvent(NewTransactionEvent.AmountChanged("8000"))
+        vm.onEvent(NewTransactionEvent.CategoryToggled("expense"))
+        assertTrue(vm.uiState.value.canSaveAsCommon)
+        vm.onEvent(NewTransactionEvent.SaveAsCommonChanged(true))
+
+        vm.onEvent(NewTransactionEvent.SaveAndNewClicked)
+        advanceUntilIdle()
+
+        val pinned = templates.stored.single()
+        assertEquals(
+            TransactionTemplate(pinned.id, "Rolê", TransactionType.EXPENSE, listOf("expense"), "card", "DEBIT"),
+            pinned
+        )
+        assertEquals(listOf(pinned), vm.uiState.value.pinnedTemplates)
+        assertFalse(vm.uiState.value.saveAsCommon)
+
+        // Mesmo título (sem acento) já está fixado: a opção some e nada é duplicado
+        vm.onEvent(NewTransactionEvent.TitleChanged("role"))
+        assertFalse(vm.uiState.value.canSaveAsCommon)
+        vm.onEvent(NewTransactionEvent.AmountChanged("100"))
+        vm.onEvent(NewTransactionEvent.SaveAsCommonChanged(true))
+        vm.onEvent(NewTransactionEvent.SaveAndNewClicked)
+        advanceUntilIdle()
+        assertEquals(1, templates.stored.size)
+    }
+
+    @Test
+    fun `nothing is pinned when the option is off, the entry is recurring or the save fails`() = runTest {
+        val templates = FakeTransactionTemplateRepository()
+        val repository = FakeTransactionRepository()
+        val vm = build(TransactionType.EXPENSE, repository, templates = templates)
+        advanceUntilIdle()
+        fun fill() {
+            vm.onEvent(NewTransactionEvent.CardIdChanged("card"))
+            vm.onEvent(NewTransactionEvent.TitleChanged("Academia"))
+            vm.onEvent(NewTransactionEvent.AmountChanged("9900"))
+        }
+
+        fill()
+        vm.onEvent(NewTransactionEvent.SaveAndNewClicked)
+        advanceUntilIdle()
+
+        fill()
+        vm.onEvent(NewTransactionEvent.SaveAsCommonChanged(true))
+        vm.onEvent(NewTransactionEvent.RecurringChanged(true))
+        assertFalse(vm.uiState.value.canSaveAsCommon)
+        vm.onEvent(NewTransactionEvent.SaveAndNewClicked)
+        advanceUntilIdle()
+
+        repository.writeResult = Resource.Error("falhou")
+        fill()
+        vm.onEvent(NewTransactionEvent.SaveAsCommonChanged(true))
+        vm.onEvent(NewTransactionEvent.SaveAndNewClicked)
+        advanceUntilIdle()
+
+        // O fake registra as três tentativas, inclusive a que falhou
+        assertEquals(3, repository.added.size)
+        assertTrue(templates.stored.isEmpty())
+    }
+
+    @Test
+    fun `a failure to pin still saves the entry and warns`() = runTest {
+        val templates = FakeTransactionTemplateRepository().apply { addFails = true }
+        val repository = FakeTransactionRepository()
+        val vm = build(TransactionType.EXPENSE, repository, templates = templates)
+        advanceUntilIdle()
+        val effects = mutableListOf<NewTransactionEffect>()
+        val job = launch { vm.effect.collect { effects += it } }
+        vm.onEvent(NewTransactionEvent.CardIdChanged("card"))
+        vm.onEvent(NewTransactionEvent.TitleChanged("Padaria"))
+        vm.onEvent(NewTransactionEvent.AmountChanged("700"))
+        vm.onEvent(NewTransactionEvent.SaveAsCommonChanged(true))
+
+        vm.onEvent(NewTransactionEvent.SaveClicked)
+        advanceUntilIdle()
+
+        assertEquals(1, repository.added.size)
+        assertTrue(effects.first() is NewTransactionEffect.ShowToast)
+        assertEquals(NewTransactionEffect.TransactionSaved, effects.last())
+        job.cancel()
+    }
+
+    @Test
+    fun `removing a pinned common expense deletes it, and a failure keeps it`() = runTest {
+        val templates = FakeTransactionTemplateRepository(listOf(pinnedMarket))
+        val vm = build(TransactionType.EXPENSE, FakeTransactionRepository(), templates = templates)
+        advanceUntilIdle()
+
+        templates.deleteFails = true
+        vm.onEvent(NewTransactionEvent.TemplateRemoved("t0"))
+        advanceUntilIdle()
+        assertEquals(listOf(pinnedMarket), vm.uiState.value.pinnedTemplates)
+
+        templates.deleteFails = false
+        vm.onEvent(NewTransactionEvent.TemplateRemoved("t0"))
+        advanceUntilIdle()
+        assertTrue(vm.uiState.value.pinnedTemplates.isEmpty())
+        assertTrue(templates.stored.isEmpty())
     }
 
     @Test

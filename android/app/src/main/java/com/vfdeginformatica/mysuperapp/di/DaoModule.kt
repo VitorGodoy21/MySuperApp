@@ -13,6 +13,8 @@ import com.vfdeginformatica.mysuperapp.data.remote.datasource.DietDao
 import com.vfdeginformatica.mysuperapp.data.remote.datasource.DietDaoImpl
 import com.vfdeginformatica.mysuperapp.data.remote.datasource.CardDao
 import com.vfdeginformatica.mysuperapp.data.remote.datasource.CardDaoImpl
+import com.vfdeginformatica.mysuperapp.data.remote.datasource.TransactionTemplateDao
+import com.vfdeginformatica.mysuperapp.data.remote.datasource.TransactionTemplateDaoImpl
 import com.vfdeginformatica.mysuperapp.data.remote.datasource.CategoryTransactionDao
 import com.vfdeginformatica.mysuperapp.data.remote.datasource.CategoryTransactionDaoImpl
 import com.vfdeginformatica.mysuperapp.data.remote.datasource.TransactionDao
@@ -116,6 +118,11 @@ object DaoModule {
             auth = FirebaseAuth.getInstance(),
         )
     }
+
+    @Provides
+    @Singleton
+    fun provideTransactionTemplateDao(): TransactionTemplateDao =
+        TransactionTemplateDaoImpl(FirebaseFirestore.getInstance(), FirebaseAuth.getInstance())
 
     @Provides
     @Singleton

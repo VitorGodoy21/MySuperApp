@@ -304,6 +304,23 @@ service cloud.firestore {
 
     // Categorias de transação gerenciadas pelo app (tela "Categorias")
     // transactionType: 'EXPENSE' (despesa) | 'INCOME' (receita)
+    // Gastos/receitas comuns: atalhos do novo lançamento. O app substitui (cria + apaga), não edita.
+    match /transaction_templates/{templateId} {
+      allow read: if isOwner();
+      allow create: if createsOwn()
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 120
+        && request.resource.data.transactionType in ['EXPENSE', 'INCOME']
+        && request.resource.data.category is list
+        && request.resource.data.category.size() <= 20
+        && request.resource.data.cardId is string
+        && request.resource.data.cardId.size() <= 200
+        && request.resource.data.paymentMethod is string
+        && request.resource.data.paymentMethod.size() <= 30;
+      allow delete: if isOwner();
+    }
+
     match /transactions_category/{categoryId} {
       allow read: if isOwner();
       allow create: if createsOwn()

@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.vfdeginformatica.mysuperapp.common.Resource
 import com.vfdeginformatica.mysuperapp.domain.model.RecurrenceEditScope
+import com.vfdeginformatica.mysuperapp.domain.model.toTemplate
+import com.vfdeginformatica.mysuperapp.domain.use_case.financial.transaction.SaveTransactionTemplateUseCase
 import com.vfdeginformatica.mysuperapp.domain.use_case.financial.card.GetCardsUseCase
 import com.vfdeginformatica.mysuperapp.domain.use_case.financial.invoice.GetInvoicePaymentUseCase
 import com.vfdeginformatica.mysuperapp.domain.use_case.financial.invoice.PayInvoiceUseCase
@@ -42,7 +44,8 @@ class CardInvoiceViewModel @Inject constructor(
     private val updateTransactionUseCase: UpdateTransactionUseCase,
     private val deleteTransactionUseCase: DeleteTransactionUseCase,
     private val updateRecurringOccurrenceUseCase: UpdateRecurringOccurrenceUseCase,
-    private val deleteRecurringOccurrenceUseCase: DeleteRecurringOccurrenceUseCase
+    private val deleteRecurringOccurrenceUseCase: DeleteRecurringOccurrenceUseCase,
+    private val saveTransactionTemplateUseCase: SaveTransactionTemplateUseCase
 ) : ViewModel() {
 
     companion object {
@@ -113,6 +116,8 @@ class CardInvoiceViewModel @Inject constructor(
                     updateTransaction(event.title, event.amount, event.categoryIds)
                 }
             }
+
+            is CardInvoiceEvent.OnMakeCommon -> makeCommon(event.title, event.categoryIds)
 
             CardInvoiceEvent.OnDeleteTransaction -> {
                 if (_uiState.value.editingTransaction?.isRecurring == true) {
@@ -297,4 +302,15 @@ class CardInvoiceViewModel @Inject constructor(
             }
         }
     }
-}
+
+    /** Fixa a transação em edição como gasto comum; o diálogo continua aberto. */
+    private fun makeCommon(title: String, categoryIds: List<String>) {
+        val transaction = _uiState.value.editingTransaction ?: return
+        viewModelScope.launch {
+            val message = when (val result = saveTransactionTemplateUseCase(transaction.toTemplate(title, categoryIds))) {
+                is Resource.Success -> "“${result.data?.title ?: title}” agora é um atalho no novo lançamento"
+                else -> result.message ?: "Erro ao salvar gasto comum"
+            }
+            _effect.emit(CardInvoiceEffect.ShowToast(message))
+        }
+    }}

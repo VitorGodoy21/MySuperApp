@@ -39,6 +39,9 @@ import com.vfdeginformatica.mysuperapp.domain.repository.ExerciseRepository
 import com.vfdeginformatica.mysuperapp.domain.repository.WorkoutRepository
 import com.vfdeginformatica.mysuperapp.domain.repository.WorkoutSessionRepository
 import com.vfdeginformatica.mysuperapp.data.remote.repository.CardRepositoryImpl
+import com.vfdeginformatica.mysuperapp.data.remote.datasource.TransactionTemplateDao
+import com.vfdeginformatica.mysuperapp.data.remote.repository.TransactionTemplateRepositoryImpl
+import com.vfdeginformatica.mysuperapp.domain.repository.TransactionTemplateRepository
 import com.vfdeginformatica.mysuperapp.data.remote.repository.CategoryTransactionRepositoryImpl
 import com.vfdeginformatica.mysuperapp.data.remote.repository.TransactionRepositoryImpl
 import com.vfdeginformatica.mysuperapp.domain.repository.BiometricRepository
@@ -162,6 +165,12 @@ object RepositoryModule {
     fun provideFinancialReportRepository(
         dao: FinancialReportDao
     ): FinancialReportRepository = FinancialReportRepositoryImpl(dao)
+
+    @Provides
+    @Singleton
+    fun provideTransactionTemplateRepository(
+        dao: TransactionTemplateDao
+    ): TransactionTemplateRepository = TransactionTemplateRepositoryImpl(dao)
 
     @Provides
     @Singleton

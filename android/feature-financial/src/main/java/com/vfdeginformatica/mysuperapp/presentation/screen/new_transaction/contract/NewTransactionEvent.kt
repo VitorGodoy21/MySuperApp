@@ -1,5 +1,6 @@
 package com.vfdeginformatica.mysuperapp.presentation.screen.new_transaction.contract
 
+import com.vfdeginformatica.mysuperapp.domain.model.TransactionTemplate
 import java.time.LocalDate
 
 sealed interface NewTransactionEvent {
@@ -22,6 +23,12 @@ sealed interface NewTransactionEvent {
     /** Digitação no campo manual de parcelas. */
     data class InstallmentsChanged(val installments: String) : NewTransactionEvent
     data object ReloadCards : NewTransactionEvent
+    /** Gasto comum tocado: preenche título, categorias, cartão e método (tudo continua editável). */
+    data class QuickEntrySelected(val template: TransactionTemplate) : NewTransactionEvent
+    /** Remove um gasto comum fixado. */
+    data class TemplateRemoved(val id: String) : NewTransactionEvent
+    /** Marca/desmarca "salvar como gasto comum" para o próximo salvamento. */
+    data class SaveAsCommonChanged(val enabled: Boolean) : NewTransactionEvent
     /** Salva e fecha a tela. */
     data object SaveClicked : NewTransactionEvent
     /** Salva e mantém a tela aberta com cartão, método e data para o próximo lançamento. */

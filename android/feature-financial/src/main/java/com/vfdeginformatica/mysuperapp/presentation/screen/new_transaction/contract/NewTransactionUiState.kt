@@ -3,6 +3,7 @@ package com.vfdeginformatica.mysuperapp.presentation.screen.new_transaction.cont
 import com.vfdeginformatica.mysuperapp.data.remote.dto.CardDto
 import com.vfdeginformatica.mysuperapp.data.remote.dto.CategoryTransactionDto
 import com.vfdeginformatica.mysuperapp.domain.model.InvoiceSchedule
+import com.vfdeginformatica.mysuperapp.domain.model.TransactionTemplate
 import com.vfdeginformatica.mysuperapp.presentation.common.formatCurrency
 import java.time.LocalDate
 import java.time.YearMonth
@@ -36,8 +37,22 @@ data class NewTransactionUiState(
     // true quando o usuário escolheu "Outro" e digita o número de parcelas
     val isCustomInstallments: Boolean = false,
     val availableCards: List<CardDto>? = null,
+    // Gastos comuns: fixados pelo usuário e sugeridos pelo histórico (compras avulsas repetidas)
+    val pinnedTemplates: List<TransactionTemplate> = emptyList(),
+    val suggestedTemplates: List<TransactionTemplate> = emptyList(),
+    // Ao salvar, fixa este lançamento como gasto comum
+    val saveAsCommon: Boolean = false,
     val isSubmitEnabled: Boolean = false
 ) {
+    /** Atalhos do topo da tela: fixados primeiro, depois os sugeridos. */
+    val quickEntries: List<TransactionTemplate>
+        get() = pinnedTemplates + suggestedTemplates
+
+    /** Faz sentido oferecer "salvar como gasto comum": há título, não é recorrente e ainda não está fixado. */
+    val canSaveAsCommon: Boolean
+        get() = title.isNotBlank() && !isRecurring &&
+            pinnedTemplates.none { it.key == TransactionTemplate(title = title, type = transactionType).key }
+
     /** Parcelas válidas (1..120) ou null quando vazio/fora da faixa. */
     val installmentsValue: Int?
         get() = installments.toIntOrNull()?.takeIf { it in MIN_INSTALLMENTS..MAX_INSTALLMENTS }

@@ -23,6 +23,8 @@ sealed interface CardInvoiceEvent {
         val categoryIds: List<String>
     ) : CardInvoiceEvent
     data object OnDeleteTransaction : CardInvoiceEvent
+    /** Fixa a transação em edição como gasto comum, com o título e as categorias do diálogo. */
+    data class OnMakeCommon(val title: String, val categoryIds: List<String>) : CardInvoiceEvent
 
     // Recorrentes: escolha do escopo ("só este mês" / "este e próximos")
     data class OnRecurringScopeConfirm(val scope: RecurrenceEditScope) : CardInvoiceEvent
