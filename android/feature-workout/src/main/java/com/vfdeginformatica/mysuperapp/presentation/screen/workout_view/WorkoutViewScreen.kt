@@ -317,9 +317,16 @@ private fun ReadOnlyItemCard(
 private fun PrescriptionChips(row: WorkoutItemRow) {
     val item = row.item
     val chips = buildList {
-        item.sets?.let { add("Séries" to it.toString()) }
-        item.reps?.takeIf { it.isNotBlank() }?.let { add("Reps" to it) }
-        item.loadKg?.let { add("Carga" to formatKg(it)) }
+        if (item.individualSets == null) {
+            item.sets?.let { add("Séries" to it.toString()) }
+            item.reps?.takeIf { it.isNotBlank() }?.let { add("Reps" to it) }
+            item.loadKg?.let { add("Carga" to formatKg(it)) }
+        } else {
+            if (item.individualSets.isEmpty()) add("" to "Sem séries definidas")
+            item.individualSets.forEachIndexed { index, set ->
+                add("${index + 1}ª" to "${set.reps} × ${formatKg(set.loadKg, 2)}")
+            }
+        }
         item.restSeconds?.let { add("Descanso" to "$it s") }
     }
     if (chips.isEmpty()) {

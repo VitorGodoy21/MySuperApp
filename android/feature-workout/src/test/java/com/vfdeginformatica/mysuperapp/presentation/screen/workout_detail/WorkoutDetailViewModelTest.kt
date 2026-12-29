@@ -6,6 +6,7 @@ import com.vfdeginformatica.mysuperapp.domain.model.MuscleGroup
 import com.vfdeginformatica.mysuperapp.domain.model.WeekDay
 import com.vfdeginformatica.mysuperapp.domain.model.Workout
 import com.vfdeginformatica.mysuperapp.domain.model.WorkoutItem
+import com.vfdeginformatica.mysuperapp.domain.model.WorkoutSet
 import com.vfdeginformatica.mysuperapp.domain.repository.FakeExerciseRepository
 import com.vfdeginformatica.mysuperapp.domain.repository.FakeWorkoutRepository
 import com.vfdeginformatica.mysuperapp.domain.use_case.workout.exercise.GetExercisesUseCase
@@ -13,6 +14,7 @@ import com.vfdeginformatica.mysuperapp.domain.use_case.workout.workout.DeleteWor
 import com.vfdeginformatica.mysuperapp.domain.use_case.workout.workout.GetWorkoutByIdUseCase
 import com.vfdeginformatica.mysuperapp.domain.use_case.workout.workout.SaveWorkoutUseCase
 import com.vfdeginformatica.mysuperapp.presentation.screen.workout_detail.contract.ItemDraft
+import com.vfdeginformatica.mysuperapp.presentation.screen.workout_detail.contract.SetDraft
 import com.vfdeginformatica.mysuperapp.presentation.screen.workout_detail.contract.VideoPlayback
 import com.vfdeginformatica.mysuperapp.presentation.screen.workout_detail.contract.WorkoutDetailEvent
 import kotlinx.coroutines.Dispatchers
@@ -163,20 +165,32 @@ class WorkoutDetailViewModelTest {
 
         vm.onEvent(
             WorkoutDetailEvent.ItemDraftChanged(
-                ItemDraft(sets = "3", reps = "10-12", loadKg = "20,5", restSeconds = "60", notes = " foco ")
+                ItemDraft(individualSets = listOf(SetDraft("10", "20,5"), SetDraft("8", "0")), restSeconds = "60", notes = " foco ")
             )
         )
         vm.onEvent(WorkoutDetailEvent.ItemDraftConfirmed)
 
         val item = vm.uiState.value.items.single()
-        assertEquals(3, item.sets)
-        assertEquals("10-12", item.reps)
-        assertEquals(20.5, item.loadKg!!, 0.0001)
+        assertEquals(listOf(WorkoutSet(10, 20.5), WorkoutSet(8, 0.0)), item.individualSets)
         assertEquals(60, item.restSeconds)
         assertEquals("foco", item.notes)
         assertNull(vm.uiState.value.editingItemIndex)
         assertNull(vm.uiState.value.itemDraft)
-        assertEquals("3 x 10-12 • 20,5 kg • 60 s desc.", vm.uiState.value.itemRows.single().prescription)
+        assertEquals("1ª: 10 × 20,50 kg\n2ª: 8 × 0,00 kg\n60 s desc.", vm.uiState.value.itemRows.single().prescription)
+    }
+
+    @Test
+    fun `invalid individual set cannot be confirmed or modify the item`() = runTest {
+        val vm = buildViewModel()
+        advanceUntilIdle()
+        vm.onEvent(WorkoutDetailEvent.ExercisePicked("e1"))
+        vm.onEvent(WorkoutDetailEvent.EditItemClicked(0))
+        vm.onEvent(WorkoutDetailEvent.ItemDraftChanged(ItemDraft(individualSets = listOf(SetDraft("10", "")))))
+        vm.onEvent(WorkoutDetailEvent.ItemDraftConfirmed)
+        assertEquals(0, vm.uiState.value.editingItemIndex)
+        assertNull(vm.uiState.value.items.single().individualSets)
+        vm.onEvent(WorkoutDetailEvent.ItemDraftDismissed)
+        assertNull(vm.uiState.value.items.single().individualSets)
     }
 
     @Test

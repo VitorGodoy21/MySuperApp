@@ -11,6 +11,7 @@ import com.vfdeginformatica.mysuperapp.domain.use_case.workout.workout.DeleteWor
 import com.vfdeginformatica.mysuperapp.domain.use_case.workout.workout.GetWorkoutByIdUseCase
 import com.vfdeginformatica.mysuperapp.domain.use_case.workout.workout.SaveWorkoutUseCase
 import com.vfdeginformatica.mysuperapp.presentation.common.applyDraft
+import com.vfdeginformatica.mysuperapp.presentation.common.hasValidSets
 import com.vfdeginformatica.mysuperapp.presentation.common.sanitizeItemDraft
 import com.vfdeginformatica.mysuperapp.presentation.common.toItemDraft
 import com.vfdeginformatica.mysuperapp.presentation.screen.workout_detail.contract.VideoPlayback
@@ -180,6 +181,7 @@ class WorkoutDetailViewModel @Inject constructor(
         _uiState.update { state ->
             val index = state.editingItemIndex ?: return@update state
             val draft = state.itemDraft ?: return@update state
+            if (!draft.hasValidSets()) return@update state
             val item = state.items.getOrNull(index) ?: return@update state.copy(
                 editingItemIndex = null, itemDraft = null
             )

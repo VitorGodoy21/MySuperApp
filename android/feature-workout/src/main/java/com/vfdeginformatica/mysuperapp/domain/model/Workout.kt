@@ -1,5 +1,7 @@
 package com.vfdeginformatica.mysuperapp.domain.model
 
+data class WorkoutSet(val reps: Int, val loadKg: Double)
+
 /**
  * One exercise inside a workout. Prescription fields (sets, reps, load, rest) are optional
  * so a workout can be assembled first and detailed later.
@@ -12,6 +14,7 @@ data class WorkoutItem(
     val loadKg: Double? = null,
     val restSeconds: Int? = null,
     val notes: String = "",
+    val individualSets: List<WorkoutSet>? = null,
 )
 
 data class Workout(

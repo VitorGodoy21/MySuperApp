@@ -6,6 +6,7 @@ import com.vfdeginformatica.mysuperapp.domain.model.WeekDay
 import com.vfdeginformatica.mysuperapp.domain.model.Workout
 import com.vfdeginformatica.mysuperapp.domain.model.WorkoutIcon
 import com.vfdeginformatica.mysuperapp.domain.model.WorkoutItem
+import com.vfdeginformatica.mysuperapp.domain.model.WorkoutSet
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -85,6 +86,20 @@ class WorkoutMapperTest {
         val restored = original.toDto().toModel()
 
         assertEquals(original, restored)
+    }
+
+    @Test
+    fun `individual sets round trip without losing old fields or explicit empty list`() {
+        val items = listOf(
+            WorkoutItem("old", 0, sets = 3, reps = "10-12", loadKg = 12.345, notes = "antigo"),
+            WorkoutItem("new", 1, sets = 3, reps = "10-12", loadKg = 20.0,
+                individualSets = listOf(WorkoutSet(10, 10.0), WorkoutSet(8, 15.0), WorkoutSet(6, 20.0))),
+            WorkoutItem("empty", 2, sets = 4, individualSets = emptyList()),
+        )
+        val restored = Workout(name = "A", items = items).toDto().toModel()
+        assertEquals(items, restored.items)
+        assertEquals(null, restored.items[0].individualSets)
+        assertEquals(emptyList<WorkoutSet>(), restored.items[2].individualSets)
     }
 
     @Test

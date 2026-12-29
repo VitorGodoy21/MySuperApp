@@ -6,6 +6,8 @@ import com.vfdeginformatica.mysuperapp.domain.model.WorkoutIcon
 import com.vfdeginformatica.mysuperapp.domain.model.WorkoutItem
 import com.vfdeginformatica.mysuperapp.presentation.common.formatKg
 
+data class SetDraft(val reps: String = "", val loadKg: String = "")
+
 /** Text-backed draft of a [WorkoutItem]'s prescription fields while the edit dialog is open. */
 data class ItemDraft(
     val sets: String = "",
@@ -13,6 +15,7 @@ data class ItemDraft(
     val loadKg: String = "",
     val restSeconds: String = "",
     val notes: String = "",
+    val individualSets: List<SetDraft>? = null,
 )
 
 data class WorkoutItemRow(
@@ -88,6 +91,14 @@ data class WorkoutDetailUiState(
         /** e.g. "3 x 10-12 • 20,0 kg • 60 s desc."; empty when nothing is set. */
         internal fun prescriptionOf(item: WorkoutItem): String {
             val pieces = mutableListOf<String>()
+            if (item.individualSets != null) {
+                if (item.individualSets.isEmpty()) pieces += "Sem séries definidas"
+                item.individualSets.forEachIndexed { index, set ->
+                    pieces += "${index + 1}ª: ${set.reps} × ${formatKg(set.loadKg, 2)}"
+                }
+                item.restSeconds?.let { pieces += "$it s desc." }
+                return pieces.joinToString("\n")
+            }
             val sets = item.sets
             val reps = item.reps?.takeIf { it.isNotBlank() }
             when {

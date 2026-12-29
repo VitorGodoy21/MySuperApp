@@ -12,6 +12,7 @@ import com.vfdeginformatica.mysuperapp.domain.use_case.workout.session.GetWorkou
 import com.vfdeginformatica.mysuperapp.domain.use_case.workout.workout.GetWorkoutByIdUseCase
 import com.vfdeginformatica.mysuperapp.domain.use_case.workout.workout.SaveWorkoutUseCase
 import com.vfdeginformatica.mysuperapp.presentation.common.applyDraft
+import com.vfdeginformatica.mysuperapp.presentation.common.hasValidSets
 import com.vfdeginformatica.mysuperapp.presentation.common.sanitizeIntInput
 import com.vfdeginformatica.mysuperapp.presentation.common.sanitizeItemDraft
 import com.vfdeginformatica.mysuperapp.presentation.common.toItemDraft
@@ -258,6 +259,7 @@ class WorkoutViewViewModel @Inject constructor(
         val workout = state.workout ?: return
         val index = state.editingItemIndex ?: return
         val draft = state.itemDraft ?: return
+        if (!draft.hasValidSets()) return
         if (state.isBusy) return
         val item = workout.items.getOrNull(index) ?: run {
             _uiState.update { it.copy(editingItemIndex = null, itemDraft = null) }

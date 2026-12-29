@@ -332,8 +332,6 @@ private fun WorkoutItemCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = if (row.prescription.isBlank()) MaterialTheme.colorScheme.primary
                     else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
                 )
             }
             if (row.videoId != null) {

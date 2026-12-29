@@ -4,6 +4,11 @@ import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
 import com.google.firebase.firestore.PropertyName
 
+data class WorkoutSetDto(
+    var reps: Int = 0,
+    var loadKg: Double = 0.0,
+)
+
 data class WorkoutItemDto(
     var exerciseId: String = "",
     var order: Int = 0,
@@ -12,6 +17,7 @@ data class WorkoutItemDto(
     var loadKg: Double? = null,
     var restSeconds: Int? = null,
     var notes: String = "",
+    var individualSets: List<WorkoutSetDto>? = null,
 )
 
 data class WorkoutDto(

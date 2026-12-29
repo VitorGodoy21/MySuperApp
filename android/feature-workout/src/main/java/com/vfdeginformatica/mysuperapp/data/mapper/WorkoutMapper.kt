@@ -2,10 +2,12 @@ package com.vfdeginformatica.mysuperapp.data.mapper
 
 import com.vfdeginformatica.mysuperapp.data.remote.dto.WorkoutDto
 import com.vfdeginformatica.mysuperapp.data.remote.dto.WorkoutItemDto
+import com.vfdeginformatica.mysuperapp.data.remote.dto.WorkoutSetDto
 import com.vfdeginformatica.mysuperapp.domain.model.WeekDay
 import com.vfdeginformatica.mysuperapp.domain.model.Workout
 import com.vfdeginformatica.mysuperapp.domain.model.WorkoutIcon
 import com.vfdeginformatica.mysuperapp.domain.model.WorkoutItem
+import com.vfdeginformatica.mysuperapp.domain.model.WorkoutSet
 
 fun WorkoutItemDto.toModel(): WorkoutItem = WorkoutItem(
     exerciseId = exerciseId,
@@ -15,6 +17,7 @@ fun WorkoutItemDto.toModel(): WorkoutItem = WorkoutItem(
     loadKg = loadKg,
     restSeconds = restSeconds,
     notes = notes,
+    individualSets = individualSets?.map { WorkoutSet(it.reps, it.loadKg) },
 )
 
 fun WorkoutItem.toDto(): WorkoutItemDto = WorkoutItemDto(
@@ -25,6 +28,7 @@ fun WorkoutItem.toDto(): WorkoutItemDto = WorkoutItemDto(
     loadKg = loadKg,
     restSeconds = restSeconds,
     notes = notes,
+    individualSets = individualSets?.map { WorkoutSetDto(it.reps, it.loadKg) },
 )
 
 fun WorkoutDto.toModel(): Workout = Workout(

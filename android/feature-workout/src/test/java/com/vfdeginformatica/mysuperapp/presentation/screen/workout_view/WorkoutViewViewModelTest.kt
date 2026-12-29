@@ -6,6 +6,7 @@ import com.vfdeginformatica.mysuperapp.domain.model.Exercise
 import com.vfdeginformatica.mysuperapp.domain.model.MuscleGroup
 import com.vfdeginformatica.mysuperapp.domain.model.Workout
 import com.vfdeginformatica.mysuperapp.domain.model.WorkoutItem
+import com.vfdeginformatica.mysuperapp.domain.model.WorkoutSet
 import com.vfdeginformatica.mysuperapp.domain.model.WorkoutSession
 import com.vfdeginformatica.mysuperapp.domain.repository.FakeExerciseRepository
 import com.vfdeginformatica.mysuperapp.domain.repository.FakeWorkoutRepository
@@ -17,6 +18,7 @@ import com.vfdeginformatica.mysuperapp.domain.use_case.workout.session.GetWorkou
 import com.vfdeginformatica.mysuperapp.domain.use_case.workout.workout.GetWorkoutByIdUseCase
 import com.vfdeginformatica.mysuperapp.domain.use_case.workout.workout.SaveWorkoutUseCase
 import com.vfdeginformatica.mysuperapp.presentation.screen.workout_detail.contract.VideoPlayback
+import com.vfdeginformatica.mysuperapp.presentation.screen.workout_detail.contract.SetDraft
 import com.vfdeginformatica.mysuperapp.presentation.screen.workout_view.contract.WorkoutViewEvent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -190,23 +192,24 @@ class WorkoutViewViewModelTest {
         assertEquals("3", draft!!.sets)
         assertEquals("10", draft.reps)
 
-        vm.onEvent(WorkoutViewEvent.ItemDraftChanged(draft.copy(sets = "4", reps = "8-10", loadKg = "22,5")))
+        vm.onEvent(WorkoutViewEvent.ItemDraftChanged(draft.copy(individualSets = listOf(SetDraft("8", "22,5")))))
         vm.onEvent(WorkoutViewEvent.ItemDraftConfirmed)
         advanceUntilIdle()
 
         val saved = workoutRepo.updated.single()
         assertEquals("w1", saved.id)
-        assertEquals(4, saved.items[0].sets)
-        assertEquals("8-10", saved.items[0].reps)
-        assertEquals(22.5, saved.items[0].loadKg!!, 0.0001)
+        assertEquals(workout.items[0].sets, saved.items[0].sets)
+        assertEquals(workout.items[0].reps, saved.items[0].reps)
+        assertEquals(workout.items[0].loadKg, saved.items[0].loadKg)
+        assertEquals(listOf(WorkoutSet(8, 22.5)), saved.items[0].individualSets)
         assertEquals(workout.items[1], saved.items[1])
 
         val state = vm.uiState.value
         assertNull(state.itemDraft)
         assertNull(state.editingItemIndex)
         assertFalse(state.isSavingItem)
-        assertEquals(4, state.workout?.items?.get(0)?.sets)
-        assertEquals("4 x 8-10 • 22,5 kg", state.itemRows[0].prescription)
+        assertEquals(listOf(WorkoutSet(8, 22.5)), state.workout?.items?.get(0)?.individualSets)
+        assertEquals("1ª: 8 × 22,50 kg", state.itemRows[0].prescription)
     }
 
     @Test
@@ -216,7 +219,7 @@ class WorkoutViewViewModelTest {
         advanceUntilIdle()
 
         vm.onEvent(WorkoutViewEvent.ItemClicked(1))
-        vm.onEvent(WorkoutViewEvent.ItemDraftChanged(vm.uiState.value.itemDraft!!.copy(sets = "5")))
+        vm.onEvent(WorkoutViewEvent.ItemDraftChanged(vm.uiState.value.itemDraft!!.copy(individualSets = listOf(SetDraft("5", "10")))))
         vm.onEvent(WorkoutViewEvent.ItemDraftDismissed)
         assertNull(vm.uiState.value.itemDraft)
         assertTrue(workoutRepo.updated.isEmpty())
@@ -224,7 +227,7 @@ class WorkoutViewViewModelTest {
 
         workoutRepo.writeResult = Resource.Error("boom")
         vm.onEvent(WorkoutViewEvent.ItemClicked(1))
-        vm.onEvent(WorkoutViewEvent.ItemDraftChanged(vm.uiState.value.itemDraft!!.copy(sets = "5")))
+        vm.onEvent(WorkoutViewEvent.ItemDraftChanged(vm.uiState.value.itemDraft!!.copy(individualSets = listOf(SetDraft("5", "10")))))
         vm.onEvent(WorkoutViewEvent.ItemDraftConfirmed)
         advanceUntilIdle()
 
@@ -232,6 +235,19 @@ class WorkoutViewViewModelTest {
         assertNull(vm.uiState.value.workout?.items?.get(1)?.sets)
         assertNotNull(vm.uiState.value.itemDraft)
         assertFalse(vm.uiState.value.isSavingItem)
+    }
+
+    @Test
+    fun `invalid individual set does not save in workout view`() = runTest {
+        val repo = FakeWorkoutRepository(listOf(workout))
+        val vm = buildViewModel(workoutRepository = repo)
+        advanceUntilIdle()
+        vm.onEvent(WorkoutViewEvent.ItemClicked(0))
+        vm.onEvent(WorkoutViewEvent.ItemDraftChanged(vm.uiState.value.itemDraft!!.copy(individualSets = listOf(SetDraft("0", "10")))))
+        vm.onEvent(WorkoutViewEvent.ItemDraftConfirmed)
+        advanceUntilIdle()
+        assertTrue(repo.updated.isEmpty())
+        assertNotNull(vm.uiState.value.itemDraft)
     }
 
     @Test

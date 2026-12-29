@@ -99,13 +99,15 @@ class WorkoutDaoImpl(
         "isOther" to isOther,
     )
 
-    private fun WorkoutItemDto.toWriteMap(): Map<String, Any?> = mapOf(
-        "exerciseId" to exerciseId,
-        "order" to order,
-        "sets" to sets,
-        "reps" to reps,
-        "loadKg" to loadKg,
-        "restSeconds" to restSeconds,
-        "notes" to notes,
-    )
 }
+
+internal fun WorkoutItemDto.toWriteMap(): Map<String, Any?> = mapOf(
+    "exerciseId" to exerciseId,
+    "order" to order,
+    "sets" to sets,
+    "reps" to reps,
+    "loadKg" to loadKg,
+    "restSeconds" to restSeconds,
+    "notes" to notes,
+    "individualSets" to individualSets?.map { mapOf("reps" to it.reps, "loadKg" to it.loadKg) },
+)
