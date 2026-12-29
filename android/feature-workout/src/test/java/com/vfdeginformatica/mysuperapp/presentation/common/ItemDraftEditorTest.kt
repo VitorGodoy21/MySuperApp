@@ -43,4 +43,26 @@ class ItemDraftEditorTest {
             assertFalse(draft.copy(individualSets = listOf(invalid)).hasValidSets())
         }
     }
+
+    @Test
+    fun `repetition buttons adjust one at a time and respect bounds`() {
+        assertEquals("11", adjustReps("10", 1))
+        assertEquals("9", adjustReps("10", -1))
+        assertNull(adjustReps("1", -1))
+        assertNull(adjustReps("999", 1))
+        assertNull(adjustReps("", 1))
+        assertNull(adjustReps("abc", -1))
+    }
+
+    @Test
+    fun `weight buttons use exact one kilo steps while respecting decimal values and bounds`() {
+        assertEquals("16,25", adjustLoad("15,25", 1))
+        assertEquals("14,25", adjustLoad("15.25", -1))
+        assertEquals("0", adjustLoad("0,5", -1))
+        assertNull(adjustLoad("0", -1))
+        assertEquals("999,99", adjustLoad("999,5", 1))
+        assertNull(adjustLoad("999,99", 1))
+        assertNull(adjustLoad("", 1))
+        assertNull(adjustLoad("-1", 1))
+    }
 }
